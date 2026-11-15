@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+# Credenciais - nunca versionar
+firebase-credentials.json
+*firebase-adminsdk*.json
+# Modelos treinados
+models_saved/*
+!models_saved/.gitkeep

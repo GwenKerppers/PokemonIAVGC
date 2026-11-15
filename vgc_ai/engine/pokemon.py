@@ -1,0 +1,57 @@
+"""Pokémon dentro do motor de batalha."""
+from vgc_ai.engine.registry import to_id
+
+STATS = ("atk", "def", "spa", "spd", "spe")
+BOOSTS = STATS + ("accuracy", "evasion")
+
+
+class BattlePokemon:
+    def __init__(self, name, types, stats, *, level=50, ability="", item="",
+                 moves=None, gender="N", species=None, weight=100):
+        self.name = name
+        self.species = species or name
+        self.weight = weight                  # em hectogramas
+        self.types = [t.capitalize() for t in types]
+        self.stats = dict(stats)              # hp, atk, def, spa, spd, spe (finais)
+        self.max_hp = self.stats["hp"]
+        self.hp = self.max_hp
+        self.level = level
+        self.ability = to_id(ability)
+        self.item = to_id(item)
+        self.moves = list(moves or [])
+        self.gender = gender
+        self.boosts = {b: 0 for b in BOOSTS}
+        self.status = None                    # brn par slp frz psn tox
+        self.status_state = {}
+        self.volatiles = {}
+        self.ability_state = {}               # persiste durante a batalha inteira
+        self.side = None
+        self.fainted = False
+        self.active_turns = 0
+        self.pp = {}                          # id do golpe -> PP restante (preenchido ao usar)
+        self.last_move = None
+        self.move_actions = 0                 # golpes usados desde que entrou em campo
+        self.moved_this_turn = False
+        self.hurt_this_turn = 0               # HP perdido por golpes neste turno
+        self.attacked_by = []                 # (atacante, categoria, dano, golpe) neste turno
+        self.times_attacked = 0               # golpes que o atingiram na batalha (Rage Fist)
+        self.last_move_failed = False
+
+    def current_types(self):
+        """Tipos em vigor (Roost tira Voador por um turno)."""
+        types = list(self.types)
+        if "roost" in self.volatiles and "Flying" in types:
+            types.remove("Flying")
+            if not types:
+                types = ["Normal"]
+        return types
+
+    def has_type(self, t):
+        return t.capitalize() in self.current_types()
+
+    @property
+    def hp_fraction(self):
+        return self.hp / self.max_hp
+
+    def __repr__(self):
+        return f"<{self.name} {self.hp}/{self.max_hp}>"

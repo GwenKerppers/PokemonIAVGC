@@ -1,0 +1,1534 @@
+# battle.py
+from weather import Weather
+from terrain import Terrain
+from battleRules import BattleRules
+from trainer import Trainer
+
+class Battle:
+    def __init__(self, trainer1, trainer2, battle_rules=None):
+        self.trainer1 = trainer1
+        self.trainer2 = trainer2
+        self.battle_rules = battle_rules if battle_rules else BattleRules()
+        self.terrain = Terrain(None)  # Nenhum terreno ativo no início
+        self.weather = Weather()  # Inicializa o clima
+
+    def apply_battle_rules(self):
+        """Aplica as regras da batalha, como limite de nível e tamanho do time."""
+        self.battle_rules.apply_rules(self.trainer1, self.trainer2)
+
+    def reset_teams(self):
+        """Reseta o estado dos Pokémon de ambos os treinadores antes de cada batalha."""
+        for trainer in [self.trainer1, self.trainer2]:
+            for pokemon in trainer.pokemon_team:
+                pokemon.reset()
+
+    def battle_turn(self):
+        """Executa um turno de batalha, aplicando os efeitos de terreno e clima e determinando a ordem de ataque."""
+        if self.weather.is_active():
+            self.weather.apply_effects(self.trainer1.active_pokemon)
+            self.weather.apply_effects(self.trainer2.active_pokemon)
+
+        if self.terrain.is_active():
+            self.terrain.apply_effects(self.trainer1.active_pokemon)
+            self.terrain.apply_effects(self.trainer2.active_pokemon)
+
+        # Determinação da ordem de batalha e execução dos movimentos
+        if self.trainer1.active_pokemon.compare_speed(self.trainer2.active_pokemon) == self.trainer1.active_pokemon:
+            self.trainer1.battle_turn(self.trainer2, self.weather)
+            if self.trainer2.active_pokemon.hp > 0:  # Se o Pokémon adversário ainda estiver vivo
+                self.trainer2.battle_turn(self.trainer1, self.weather)
+        else:
+            self.trainer2.battle_turn(self.trainer1, self.weather)
+            if self.trainer1.active_pokemon.hp > 0:  # Se o Pokémon adversário ainda estiver vivo
+                self.trainer1.battle_turn(self.trainer2, self.weather)
+
+        # Reduzir a duração do clima e do terreno após o turno
+        self.weather.decrement_turn()
+        self.terrain.decrement_turn()
+
+    def check_winner(self):
+        """Verifica se algum treinador venceu a batalha."""
+        if self.trainer2.all_pokemons_fainted():
+            print(f"{self.trainer1.name} wins! Todos os Pokémon de {self.trainer2.name} estão desmaiados.")
+            return self.trainer1
+        elif self.trainer1.all_pokemons_fainted():
+            print(f"{self.trainer2.name} wins! Todos os Pokémon de {self.trainer1.name} estão desmaiados.")
+            return self.trainer2
+        return None
+
+    def start_battle(self, num_battles=1):
+        """Inicia a batalha entre os treinadores."""
+        self.apply_battle_rules()
+
+        for battle_num in range(num_battles):
+            print(f"Iniciando batalha {battle_num + 1}/{num_battles}...")
+
+            # Resetar times antes de cada batalha
+            self.reset_teams()
+
+            # Selecionar Pokémon ativo
+            self.trainer1.choose_active_pokemon()
+            self.trainer2.choose_active_pokemon()
+
+            while True:
+                self.battle_turn()
+                winner = self.check_winner()
+                if winner:
+                    break
+
+        print(f"Batalha concluída. O vencedor é {winner.name}!")
+        return winner
+
+#battleRules.py
+class BattleRules:
+    def __init__(self):
+        self.level_cap = 50
+        self.team_size = 1
+
+    def apply_rules(self, trainer1, trainer2):
+        for trainer in [trainer1, trainer2]:
+            for pokemon in trainer.pokemon_team:
+                pokemon.auto_level()
+                if not pokemon.check_play_restrictions(trainer.pokemon_team):
+                    print(f"{pokemon.name} violates the battle rules and cannot be used.")
+
+#data_fetching.py
+import random
+from fetch_functions import fetch_banned_pokemon, fetch_type_chart, fetch_natures, db
+from pokemon import Pokemon
+from utils import get_random_nature
+
+def select_random_pokemon(num_pokemon, battle_rules):
+    selected_pokemon = []
+    for _ in range(num_pokemon):
+        pokemon_id = random.randint(1, 1025)  # Considerando a faixa de IDs de Pokémon conhecidos
+        pokemon_info = Pokemon.get_pokemon_info(pokemon_id)
+        if pokemon_info:
+            id, name, types, moveset, hp, attack, defense, sp_attack, sp_defense, speed = pokemon_info
+            selected_pokemon.append(Pokemon(
+                number=id,
+                id=id,
+                name=name,
+                form=None,
+                type1=types[0],
+                type2=types[1] if len(types) > 1 else None,
+                moveset=moveset,
+                hp=hp,
+                attack=attack,
+                defense=defense,
+                sp_attack=sp_attack,
+                sp_defense=sp_defense,
+                speed=speed,
+                nature=get_random_nature(db.collection('Natures')),
+                battle_rules=battle_rules
+            ))
+        else:
+            print(f"Pokémon ID {pokemon_id} não é válido ou não pôde ser recuperado.")
+    return selected_pokemon
+
+def select_team(trainer, battle_rules):
+    print(f"{trainer.name}, o seu time de Pokémon será selecionado aleatoriamente.")
+    random_pokemon = []
+    while len(random_pokemon) < battle_rules.team_size:
+        potential_pokemon = select_random_pokemon(1, battle_rules)
+        if potential_pokemon:
+            pokemon = potential_pokemon[0]
+            if not pokemon.is_banned():
+                trainer.add_pokemon(pokemon)
+                random_pokemon.append(pokemon)
+                print(f"{pokemon.name} foi adicionado ao time de {trainer.name}.")
+            else:
+                print(f"{pokemon.name} é banido e não pode ser selecionado.")
+        else:
+            print("Pokémon inválido foi gerado, tentando novamente.")
+
+# fetch_functions.py
+import firebase_admin
+from firebase_admin import credentials, firestore
+
+# Initialize Firebase Admin SDK
+cred = credentials.Certificate('pokemonbattleia-firebase-adminsdk-rjtw2-b61319d9ec.json')
+firebase_admin.initialize_app(cred)
+
+db = firestore.client()
+
+def fetch_banned_pokemon():
+    banned_pokemon_ref = db.collection('Bans').document('banned_pokemon')
+    banned_pokemon_doc = banned_pokemon_ref.get()
+    if banned_pokemon_doc.exists:
+        return banned_pokemon_doc.to_dict()['banned_pokemon']
+    return []
+
+def fetch_type_chart():
+    type_chart_ref = db.collection('type_chart')
+    type_chart = {}
+    for doc in type_chart_ref.stream():
+        type_chart[doc.id] = doc.to_dict()
+    return type_chart
+
+def fetch_stat_multipliers():
+    doc_ref = db.collection("stats").document("stat_stage_multipliers")
+    doc = doc_ref.get()
+    if doc.exists:
+        return doc.to_dict()
+    else:
+        raise ValueError("Não foi possível carregar os multiplicadores de estágios de stats do Firebase")
+
+def fetch_natures():
+    natures_ref = db.collection('Natures')
+    natures = {}
+    for doc in natures_ref.stream():
+        natures[doc.id] = doc.to_dict()
+    return natures
+
+def fetch_type_to_int():
+    doc_ref = db.collection("types_id").document("type_to_int")
+    doc = doc_ref.get()
+    if doc.exists:
+        return doc.to_dict()
+    else:
+        raise ValueError("Não foi possível carregar type_to_int do Firebase")
+
+#main.py
+from battle import Battle
+from trainer import Trainer
+from data_fetching import select_team
+from concurrent.futures import ProcessPoolExecutor
+from battleRules import BattleRules
+import trainer
+
+def train_pokemon_model(pokemon):
+    pokemon.train_model()
+    
+def load_trained_models(pokemon):
+    for pokemon in trainer.pokemon_team:
+        pokemon.load_model()
+
+def main():
+    print("Iniciando simulação de batalha...")
+
+    battle_rules = BattleRules()
+
+    # Criar treinadores
+    trainer1 = Trainer("Ash")
+    trainer2 = Trainer("Gary")
+
+    # Selecionar Pokémon para os times
+    print(f"Selecionando time de Pokémon para {trainer1.name}...")
+    select_team(trainer1, battle_rules)  # Passa o battle_rules
+    print(f"Selecionando time de Pokémon para {trainer2.name}...")
+    select_team(trainer2, battle_rules)  # Passa o battle_rules
+
+    # Iniciar a batalha
+    battle = Battle(trainer1, trainer2, battle_rules)
+    battle.start_battle(num_battles=1)
+
+    # Treinar modelos para ambos os treinadores após coleta de dados
+    print("Treinando modelos para Ash e Gary...")
+    pokemons = trainer1.pokemon_team + trainer2.pokemon_team
+    with ProcessPoolExecutor() as executor:
+        executor.map(train_pokemon_model, pokemons)
+        
+    # Carregar os modelos treinados antes da batalha final
+    print("Carregando modelos treinados para a batalha final...")
+    load_trained_models(trainer1)
+    load_trained_models(trainer2)
+
+    # Batalha final após treinamento
+    print("Iniciando batalha final após treinamento...")
+    battle.start_battle(num_battles=1)
+
+if __name__ == "__main__":
+    main()
+
+#move.py
+import random
+import pokebase as pb
+import pokemon
+
+class Move:
+    def __init__(self, name):
+        self.name = name
+        move_data = pb.move(name.lower())
+        self.type = move_data.type.name.capitalize()
+        self.power = move_data.power if move_data.power else 0
+        self.accuracy = move_data.accuracy if move_data.accuracy else 100
+        self.damage_class = move_data.damage_class.name.capitalize() if move_data.damage_class else "Status"
+        self.pp = move_data.pp
+        self.priority = move_data.priority
+        self.effect_entries = move_data.effect_entries
+        self.effect_chance = move_data.effect_chance if move_data.effect_chance else None
+        self.target = move_data.target.name.capitalize()
+        self.meta = move_data.meta
+
+        # Optional attributes
+        self.ailment = self.get_meta_attribute('ailment', 'name')
+        self.ailment_chance = getattr(self.meta, 'ailment_chance', 0) if self.meta else 0
+        self.min_hits = getattr(move_data, 'min_hits', 1)
+        self.max_hits = getattr(move_data, 'max_hits', 1)
+        self.min_turns = getattr(move_data, 'min_turns', 1)
+        self.max_turns = getattr(move_data, 'max_turns', 1)
+        self.healing = getattr(self.meta, 'healing', 0) if self.meta else 0
+        self.drain = getattr(self.meta, 'drain', 0) if self.meta else 0
+        self.flinch_chance = getattr(self.meta, 'flinch_chance', 0) if self.meta else 0
+        self.stat_chance = getattr(self.meta, 'stat_chance', 0) if self.meta else 0
+        self.stat_changes = getattr(self.meta, 'stat_changes', []) if self.meta else []
+        self.critical_rate = getattr(self.meta, 'crit_rate', 0) if self.meta else 0
+        self.recoil = getattr(self.meta, 'recoil', 0) if self.meta else 0
+        self.special_effects = self.identify_special_effects()
+
+    def get_meta_attribute(self, attribute_name, sub_attribute=None):
+        """Helper function to access attributes within meta."""
+        attribute = getattr(self.meta, attribute_name, None)
+        if attribute and sub_attribute:
+            return getattr(attribute, sub_attribute, '').capitalize() if attribute else None
+        return None
+
+    def identify_special_effects(self):
+        """Identifies special effects of the move based on descriptions."""
+        special_effects = []
+
+        for effect in self.effect_entries:
+            effect_text = effect.short_effect.lower()
+
+            # Protect effects
+            if "protects" in effect_text or "evades" in effect_text:
+                special_effects.append("protect")
+
+            # Return effects
+            if "return" in effect_text:
+                special_effects.append("return")
+
+            # Recoil effects
+            if "recoil" in effect_text:
+                special_effects.append("recoil")
+
+            # Healing effects
+            if "heals" in effect_text or "restores hp" in effect_text:
+                special_effects.append("heal")
+
+            # Flinch effects
+            if "may cause flinch" in effect_text or "may make the target flinch" in effect_text:
+                special_effects.append("flinch")
+
+            # Multi-hit moves
+            if "hits 2-5 times" in effect_text or "hits twice" in effect_text:
+                special_effects.append("multi-hit")
+
+            # Priority moves
+            if "priority" in effect_text or "moves first" in effect_text:
+                special_effects.append("priority")
+
+            # Status ailments
+            if "paralyze" in effect_text:
+                special_effects.append("paralyze-ailment")
+            elif "burn" in effect_text:
+                special_effects.append("burn-ailment")
+            elif "freeze" in effect_text:
+                special_effects.append("freeze-ailment")
+            elif "sleep" in effect_text:
+                special_effects.append("sleep-ailment")
+            elif "poison" in effect_text:
+                special_effects.append("poison-ailment")
+            elif "confuse" in effect_text:
+                special_effects.append("confuse-ailment")
+
+            # Stat changes
+            if "sharply raises" in effect_text:
+                special_effects.append("sharply-raise-stat")
+            elif "raises" in effect_text:
+                special_effects.append("raise-stat")
+            elif "sharply lowers" in effect_text:
+                special_effects.append("sharply-lower-stat")
+            elif "lowers" in effect_text:
+                special_effects.append("lower-stat")
+
+            # Drain effects
+            if "drains" in effect_text or "absorbs half the damage it inflicted" in effect_text:
+                special_effects.append("drain")
+
+            # Critical hit effects
+            if "more easily" in effect_text or "high critical-hit ratio" in effect_text:
+                special_effects.append("high-crit")
+
+            # Weather effects
+            if "sunlight turned harsh" in effect_text:
+                special_effects.append("sunlight-harsh")
+            elif "it started to rain" in effect_text:
+                special_effects.append("rain-start")
+            elif "a sandstorm brewed" in effect_text:
+                special_effects.append("sandstorm-start")
+            elif "hail began to fall" in effect_text:
+                special_effects.append("hail-start")
+
+            # Terrain effects
+            if "electric terrain" in effect_text:
+                special_effects.append("electric-terrain")
+            elif "grassy terrain" in effect_text:
+                special_effects.append("grassy-terrain")
+            elif "misty terrain" in effect_text:
+                special_effects.append("misty-terrain")
+            elif "psychic terrain" in effect_text:
+                special_effects.append("psychic-terrain")
+
+            # Attribute negation
+            if "negates" in effect_text or "ignores" in effect_text:
+                special_effects.append("negate-attribute")
+
+            # Immunity effects
+            if "grants immunity" in effect_text:
+                special_effects.append("grant-immunity")
+
+            # Stat swap effects
+            if "switches its attack and defense" in effect_text:
+                special_effects.append("swap-attack-defense")
+            elif "switches its special attack and special defense" in effect_text:
+                special_effects.append("swap-spattack-spdefense")
+
+            # Self-destruct effects
+            if "faints the user" in effect_text:
+                special_effects.append("self-destruct")
+
+            # Switch out effects
+            if "switches out" in effect_text or "teleports" in effect_text:
+                special_effects.append("switch-out")
+
+        return special_effects
+
+    def apply_effects(self, attacker, defender, damage=None, weather=None, terrain=None):
+        """Applies special effects of the move."""
+        for effect in self.special_effects:
+            # Status ailments
+            if effect.endswith("-ailment"):
+                ailment_name = effect.split("-")[0]
+                if random.random() < self.ailment_chance / 100:
+                    if ailment_name not in defender.status:
+                        defender.status[ailment_name] = 1
+                        print(f"{defender.name} foi afetado por {ailment_name}!")
+                    else:
+                            print(f"{defender.name} já está sob o efeito de {ailment_name}.")
+
+            # Protect effect
+            elif effect == "protect":
+                print(f"{defender.name} used Protect and is protected this turn!")
+                defender.protected = True
+
+            # Recoil damage
+            elif effect == "recoil":
+                recoil_damage = int(damage * self.recoil / 100)
+                attacker.hp -= recoil_damage
+                print(f"{attacker.name} received {recoil_damage} recoil damage!")
+
+            # Healing effect
+            elif effect == "heal":
+                heal_amount = int(self.healing * attacker.base_hp / 100)
+                attacker.hp = min(attacker.hp + heal_amount, attacker.base_hp)
+                print(f"{attacker.name} healed for {heal_amount} HP!")
+
+            # Flinch effect
+            elif effect == "flinch":
+                if random.random() < self.flinch_chance / 100:
+                    defender.flinched = True
+                    print(f"{defender.name} flinched and cannot move!")
+
+            # Multi-hit effect
+            elif effect == "multi-hit":
+                hits = random.randint(self.min_hits, self.max_hits)
+                print(f"{self.name} hits {hits} times!")
+
+            # Priority effect
+            elif effect == "priority":
+                attacker.priority += self.priority
+                print(f"{self.name} has priority {self.priority}!")
+
+            # Stat changes
+            elif "sharply-raise-stat" in effect:
+                for change in self.stat_changes:
+                    stat_name = change.stat.name
+                    stat_value = change.change
+                    attacker.apply_buff(stat_name, 2)
+            elif "raise-stat" in effect:
+                for change in self.stat_changes:
+                    stat_name = change.stat.name
+                    stat_value = change.change
+                    attacker.apply_buff(stat_name, 1)
+            elif "sharply-lower-stat" in effect:
+                for change in self.stat_changes:
+                    stat_name = change.stat.name
+                    stat_value = change.change
+                    defender.apply_debuff(stat_name, 2)
+            elif "lower-stat" in effect:
+                for change in self.stat_changes:
+                    stat_name = change.stat.name
+                    stat_value = change.change
+                    defender.apply_debuff(stat_name, 1)
+
+            # Drain effect
+            elif effect == "drain":
+                drained_hp = int(damage * self.drain / 100)
+                attacker.hp = min(attacker.hp + drained_hp, attacker.base_hp)
+                print(f"{attacker.name} drained {drained_hp} HP from {defender.name}!")
+
+            # Critical hit rate increase
+            elif effect == "high-crit":
+                attacker.critical_rate += 1
+                print(f"{self.name} has an increased critical hit rate!")
+
+            # Weather effects
+            elif effect.endswith("-start"):
+                weather_type = effect.split("-")[0].capitalize()
+                if weather:
+                    weather.activate_weather(weather_type)
+                    print(f"{weather_type} started!")
+
+            # Terrain effects
+            elif effect.endswith("-terrain"):
+                terrain_type = effect.split("-")[0].capitalize()
+                if terrain:
+                    terrain.activate_terrain(terrain_type)
+                print(f"{terrain_type} Terrain is now active!")
+
+            # Attribute negation
+            elif effect == "negate-attribute":
+                print(f"{defender.name}'s attribute is negated!")
+
+            # Grant immunity
+            elif effect == "grant-immunity":
+                    print(f"{attacker.name} is now immune to status conditions!")
+
+            # Stat swap effects
+            elif effect == "swap-attack-defense":
+                attacker.attack, attacker.defense = attacker.defense, attacker.attack
+                print(f"{attacker.name} swapped its Attack and Defense!")
+            elif effect == "swap-spattack-spdefense":
+                attacker.sp_attack, attacker.sp_defense = attacker.sp_defense, attacker.sp_attack
+                print(f"{attacker.name} swapped its Special Attack and Special Defense!")
+
+            # Self-destruct effect
+            elif effect == "self-destruct":
+                attacker.hp = 0
+                print(f"{attacker.name} used Self-Destruct!")
+
+            # Switch out effect
+            elif effect == "switch-out":
+                print(f"{attacker.name} is switching out!")
+
+    def calculate_damage(attacker, defender, move_info):
+        level = attacker.level
+        move_power = move_info[2] if move_info[2] else 0
+        damage_class = move_info[4].lower()
+        if damage_class == "physical":
+            attack_stat = attacker.attack
+            defense_stat = defender.defense
+        elif damage_class == "special":
+            attack_stat = attacker.sp_attack
+            defense_stat = defender.sp_defense
+        else:
+            return 0
+        damage = (((2 * level / 5 + 2) * move_power * (attack_stat / defense_stat)) / 50) + 2
+        if move_info[1].capitalize() in [attacker.type1, attacker.type2]:
+            damage *= 1.5
+        defender_types = [defender.type1, defender.type2] if defender.type2 else [defender.type1]
+        type_effectiveness = pokemon.Pokemon.get_type_effectiveness(move_info[1].capitalize(), defender_types)
+        damage *= type_effectiveness
+        is_critical = random.random() < 0.0625
+        critical = 1.5 if is_critical else 1.0
+        damage *= critical
+        damage *= random.uniform(0.85, 1.0)
+        return damage
+
+#pokemon.py
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense, Input, BatchNormalization, Dropout
+import numpy as np
+import random
+import pokebase as pb
+from collections import deque
+from fetch_functions import fetch_banned_pokemon, fetch_type_chart, fetch_natures, fetch_type_to_int
+from move import Move
+from utils import get_random_nature, get_stat_multipliers
+import os
+
+type_chart = fetch_type_chart()
+banned_pokemon = fetch_banned_pokemon()
+natures = fetch_natures()
+type_to_int = fetch_type_to_int()
+
+print("Dispositivos físicos disponíveis:", tf.config.list_physical_devices('GPU'))
+
+# Limpar sessão anterior
+tf.keras.backend.clear_session()
+
+# Verificação da GPU e inicialização correta
+
+
+class Pokemon:
+    #filepath = r'C:\Users\User\Documents\PI-III\models\larvesta_model'
+    filepath = '/mnt/c/Users/User/Documents/PI-III'
+    
+    banned_pokemon = banned_pokemon
+
+    def __init__(self, number, id, name, form, type1, type2, moveset, hp, attack, defense, sp_attack, sp_defense, speed, nature, battle_rules, level=50, ivs=None, evs=None, *args, **kwargs):
+        self.number = number
+        self.id = id
+        self.name = name
+        self.form = form
+        self.type1 = type1
+        self.type2 = type2
+        self.base_hp = hp
+        self.base_attack = attack
+        self.base_defense = defense
+        self.base_sp_attack = sp_attack
+        self.base_sp_defense = sp_defense
+        self.base_speed = speed
+        self.nature = nature
+        self.battle_rules = battle_rules
+        self.moveset = moveset
+        self.selected_move = None
+        self.level = level  # Set default level to 50
+        self.ivs = ivs if ivs else self.generate_random_ivs()
+        self.evs = evs if evs else self.generate_random_evs()
+        self.memory = deque(maxlen=4000)
+        self.gamma = 0.41  # discount rate
+        self.epsilon = 1.0  # exploration rate
+        self.epsilon_min = 0.025
+        self.epsilon_decay = 0.600
+        self.learning_rate = 0.700
+        self.model = self.build_model(input_dim=6, output_dim=len(moveset))
+        self.status = {}  # Adiciona o atributo de status
+        self.guts_ability = False
+        self.stat_stages = {"attack": 0, "defense": 0, "sp_attack": 0, "sp_defense": 0, "speed": 0}
+        self.load_stat_multipliers()
+        self.calculate_final_stats()
+        self.on_ground = True
+        self.protected = False
+        
+
+    def build_model(self, input_dim, output_dim, neurons=128):
+        model = Sequential()
+        model.add(Input(shape=(input_dim,), dtype=tf.float32))  # Input layer
+
+        #camada 1
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+        
+        #camada 2
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+        
+        #camada 3
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+        
+        #camada 4
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+        
+        #camada 5
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+        
+        #camada 6
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+        
+        #camada 7
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+
+        #camada 8
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+        model.add(BatchNormalization())
+        model.add(Dropout(0.2))  # Dropout to prevent overfitting
+
+        # Additional hidden layer with the same number of neurons
+        model.add(Dense(neurons, activation='relu', kernel_initializer='he_normal', dtype=tf.float32))
+
+        # Output layer
+        model.add(Dense(output_dim, activation='linear', dtype=tf.float32))
+        model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=self.learning_rate), loss='mse')
+        return model
+
+    def train_model(self):
+        # Preparar os dados (X e y) para treinamento
+        X, y = self.prepare_data()
+
+        # Certifique-se de que há dados suficientes para treinar
+        if X.shape[0] == 0 or y.shape[0] == 0:
+            print("Não há dados suficientes para treinar o modelo.")
+            return
+
+        # Configurar dataset para o treinamento
+        dataset = tf.data.Dataset.from_tensor_slices((X, y)).batch(128)
+
+        # Callbacks para o ajuste do treinamento
+        early_stopping = tf.keras.callbacks.EarlyStopping(monitor='loss', patience=10, restore_best_weights=True)
+        reduce_lr = tf.keras.callbacks.ReduceLROnPlateau(monitor='loss', factor=0.2, patience=5)
+
+        # Treinamento do modelo com os dados
+        self.model.fit(
+            dataset, 
+            epochs=50,  # Número de épocas
+            callbacks=[early_stopping, reduce_lr],  # Callbacks para parar o treinamento
+            verbose=1  # Mostra a barra de progresso do treinamento
+        )
+
+        # Salvar o modelo após o treinamento
+        self.save_model(f'{Pokemon.filepath}/{self.name}_model')
+            
+
+    def prepare_data(self):
+        states = []
+        targets = []
+        for state, move, reward, next_state in self.memory:
+            state_array = np.array(state).reshape(1, -1).astype(np.float32)  # Garante float32
+            next_state_array = np.array(next_state).reshape(1, -1).astype(np.float32)  # Garante float32
+
+            target = reward + self.gamma * np.amax(self.model.predict(next_state_array, verbose=0))
+            move_index = self.moveset.index(move)
+
+            target_f = self.model.predict(state_array, verbose=0)
+            target_f[0][move_index] = target
+
+            states.append(state_array)
+            targets.append(target_f)
+
+        # Formatar corretamente as matrizes de entrada e saída
+        states = np.vstack(states).astype(np.float32)
+        targets = np.vstack(targets).astype(np.float32)
+        return states, targets
+
+
+    @tf.function(input_signature=[tf.TensorSpec(shape=[None, 6], dtype=tf.float32), tf.TensorSpec(shape=[None, None], dtype=tf.float32)], reduce_retracing=True)
+    def train_step(self, X, y):
+        with tf.GradientTape() as tape:
+            predictions = self.model(X, training=True)
+            loss = tf.keras.losses.MeanSquaredError()(y, predictions)
+        gradients = tape.gradient(loss, self.model.trainable_variables)
+        self.model.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
+        return loss
+
+    def save_model(self, filepath=None):
+        """Save the model's weights and architecture separately."""
+        if filepath is None:
+            filepath = self.filepath
+        
+        try:
+            # Extrair o diretório e o nome base do arquivo
+            directory = os.path.dirname(filepath)
+            base_name = os.path.basename(filepath)
+            
+            # Save weights
+            weights_filepath = os.path.join(directory, base_name + '.weights.h5')
+            print("balacobaco")
+            print(weights_filepath)
+            if not weights_filepath.endswith('.h5'):
+                raise ValueError("The filename must end in `.h5`.")
+            self.model.save_weights(weights_filepath)
+            print(f"Weights saved successfully at {weights_filepath}.")
+            
+            # Save architecture
+            architecture_filepath = os.path.join(directory, base_name + '_architecture.json')
+            with open(architecture_filepath, 'w') as json_file:
+                json_file.write(self.model.to_json())
+            print(f"Architecture saved successfully at {architecture_filepath}.")
+        except Exception as e:
+            print(f"Error saving the model: {e}")
+
+    def load_model(self, filepath=None):
+        """Load the model's weights and architecture separately."""
+        if filepath is None:
+            filepath = self.filepath
+            
+        try:
+            # Extrair o diretório e o nome base do arquivo
+            directory = os.path.dirname(filepath)
+            base_name = os.path.basename(filepath)
+            
+            # Load architecture
+            architecture_filepath = os.path.join(directory, base_name + '_architecture.json')
+            with open(architecture_filepath, 'r') as json_file:
+                model_json = json_file.read()
+                self.model = tf.keras.models.model_from_json(model_json)
+            print(f"Architecture loaded successfully from {architecture_filepath}.")
+            
+            # Load weights
+            weights_filepath = os.path.join(directory, base_name + '.weights.h5')
+            self.model.load_weights(weights_filepath)
+            print(f"Weights loaded successfully from {weights_filepath}.")
+        except Exception as e:
+            print(f"Error loading the model: {e}")
+
+    def generate_random_ivs(self):
+        return {
+            'hp': random.randint(0, 31),
+            'attack': random.randint(0, 31),
+            'defense': random.randint(0, 31),
+            'sp_attack': random.randint(0, 31),
+            'sp_defense': random.randint(0, 31),
+            'speed': random.randint(0, 31)
+        }
+
+    def generate_random_evs(self):
+        evs = {
+            'hp': 0,
+            'attack': 0,
+            'defense': 0,
+            'sp_attack': 0,
+            'sp_defense': 0,
+            'speed': 0
+        }
+        stats = list(evs.keys())
+        stat1, stat2 = random.sample(stats, 2)
+        evs[stat1] = 252
+        evs[stat2] = 252
+        stats.remove(stat1)
+        stats.remove(stat2)
+        remaining_evs = 6
+        while remaining_evs > 0:
+            stat = random.choice(stats)
+            increment = min(remaining_evs, 4)
+            evs[stat] += increment
+            remaining_evs -= increment
+        return evs
+
+    def load_stat_multipliers(self):
+        # Carregar multiplicadores de estágios de stats do Firebase
+        self.STAT_STAGE_MULTIPLIERS = get_stat_multipliers()
+
+    def apply_buff(self, stat, stages):
+        if stat in self.stat_stages:
+            self.stat_stages[stat] += stages
+            self.stat_stages[stat] = min(6, max(-6, self.stat_stages[stat]))
+            print(f"{self.name} recebeu um buff em {stat}: {stages} estágios. Novo estágio: {self.stat_stages[stat]}")
+        self.calculate_final_stats()
+
+    def apply_debuff(self, stat, stages):
+        if stat in self.stat_stages:
+            self.stat_stages[stat] -= stages
+            self.stat_stages[stat] = min(6, max(-6, self.stat_stages[stat]))
+            print(f"{self.name} recebeu um debuff em {stat}: {stages} estágios. Novo estágio: {self.stat_stages[stat]}")
+        self.calculate_final_stats()
+
+    def apply_nature_effects(self, stat_name):
+        nature_increase, nature_decrease = natures[self.nature]
+        stat_value = getattr(self, stat_name)
+        if nature_increase == stat_name:
+            stat_value *= 1.1
+        elif nature_decrease == stat_name:
+            stat_value *= 0.9
+        return int(stat_value)
+
+    def calculate_stat(self, base, iv, evs, level):
+        return ((((2 * base + iv + (evs // 4)) * level) // 100) + 5)
+    
+    def get_qs(self, state):
+        state = np.array(state).reshape(1, -1).astype(np.float32)
+        return self.model.predict(state, verbose=0)
+
+    def get_move(self, state):
+        if np.random.rand() <= self.epsilon:
+            return random.choice(self.moveset)
+        q_values = self.get_qs(state)
+        return self.moveset[np.argmax(q_values)]
+
+    def remember(self, state, move, reward, next_state):
+        self.memory.append((state, move, reward, next_state))
+
+    def update_epsilon(self):
+        if self.epsilon > self.epsilon_min:
+            self.epsilon *= self.epsilon_decay
+
+    def update_stat_stage(self, stat_name, change):
+        current_stage = self.stat_stages.get(stat_name, 0)
+        new_stage = max(-6, min(6, current_stage + change))
+        self.stat_stages[stat_name] = new_stage
+
+    def calculate_hp_stat(self, base, iv, evs, level):
+        return ((((2 * base + iv + (evs // 4)) * level) // 100) + level + 10)
+
+    def calculate_final_stats(self):
+        self.hp = self.calculate_hp_stat(self.base_hp, self.ivs['hp'], self.evs['hp'], self.level)
+        self.attack = self.calculate_stat(self.base_attack, self.ivs['attack'], self.evs['attack'], self.level)
+        self.attack = self.apply_nature_effects('attack')
+        self.defense = self.calculate_stat(self.base_defense, self.ivs['defense'], self.evs['defense'], self.level)
+        self.defense = self.apply_nature_effects('defense')
+        self.sp_attack = self.calculate_stat(self.base_sp_attack, self.ivs['sp_attack'], self.evs['sp_attack'], self.level)
+        self.sp_attack = self.apply_nature_effects('sp_attack')
+        self.sp_defense = self.calculate_stat(self.base_sp_defense, self.ivs['sp_defense'], self.evs['sp_defense'], self.level)
+        self.sp_defense = self.apply_nature_effects('sp_defense')
+        self.speed = self.calculate_stat(self.base_speed, self.ivs['speed'], self.evs['speed'], self.level)
+        self.speed = self.apply_nature_effects('speed')
+        self.attack = self.apply_stat_change(self.attack, self.stat_stages["attack"])
+        self.defense = self.apply_stat_change(self.defense, self.stat_stages["defense"])
+        self.sp_attack = self.apply_stat_change(self.sp_attack, self.stat_stages["sp_attack"])
+        self.sp_defense = self.apply_stat_change(self.sp_defense, self.stat_stages["sp_defense"])
+        self.speed = self.apply_stat_change(self.speed, self.stat_stages["speed"])
+
+    def apply_stat_change(self, base_value, stage):
+        multiplier = self.STAT_STAGE_MULTIPLIERS[str(stage)]
+        return int(base_value * multiplier)
+
+    def get_type_effectiveness(move_type, defender_types):
+        effectiveness = 1.0
+        for defender_type in defender_types:
+            if defender_type in type_chart[move_type]['advantages']:
+                effectiveness *= 2
+            if defender_type in type_chart[move_type]['weaknesses']:
+                effectiveness *= 0.5
+            if defender_type in type_chart[move_type]['immunities']:
+                effectiveness *= 0
+        return effectiveness
+
+    def wake_up(self):
+        print(f"{self.name} acordou devido ao Electric Terrain!")
+
+    def increase_stat(self, stat_name, stages):
+        # Implementação que aumenta o estágio de um stat específico
+        print(f"{self.name} teve seu {stat_name} aumentado em {stages} estágio(s)!")
+
+    def prevent_status_conditions(self):
+        print(f"{self.name} está protegido contra condições de status sob Misty Terrain!")
+
+    def prevent_priority_moves(self):
+        print(f"{self.name} não pode ser afetado por movimentos prioritários sob Psychic Terrain!")
+
+    def consume_item(self):
+        print(f"{self.name} consumiu {self.holding_item}!")
+        self.holding_item = None  # O item é consumido e removido
+    
+    def is_banned(self):
+        return self.name in Pokemon.banned_pokemon
+
+    def auto_level(self):
+        self.level = 50  # Auto-level to 50 during battle
+        self.calculate_final_stats()
+
+    def check_play_restrictions(self, team):
+        species_count = sum(1 for pokemon in team if pokemon.name == self.name)
+        if species_count > 1:
+            return False
+        return True
+
+    @staticmethod
+    def get_pokemon_info(pokemon_id):
+        try:
+            poke = pb.pokemon(pokemon_id)
+            if poke:
+                id = poke.id
+                name = poke.name
+                types = [t.type.name.capitalize() for t in poke.types] if poke.types else []
+                moveset = [move.move.name.capitalize() for move in poke.moves] if poke.moves else []
+                hp = poke.stats[0].base_stat
+                attack = poke.stats[1].base_stat
+                defense = poke.stats[2].base_stat
+                sp_attack = poke.stats[3].base_stat
+                sp_defense = poke.stats[4].base_stat
+                speed = poke.stats[5].base_stat
+                return id, name, types, moveset, hp, attack, defense, sp_attack, sp_defense, speed
+        except Exception as e:
+            print(f"Error retrieving Pokémon info from API: {e}")
+        print(f"Não foi possível obter dados para o Pokémon {pokemon_id}")
+        return None
+
+    def select_move(self, opponent):
+        state = self.get_state_for_model(self, opponent)
+        if np.random.rand() <= self.epsilon:
+            move_index = random.randint(0, len(self.moveset) - 1)
+        else:
+            q_values = self.model.predict(np.array(state).reshape(1, -1).astype(np.float32))
+            move_index = np.argmax(q_values[0])
+        self.selected_move = self.moveset[move_index]
+        if self.epsilon > self.epsilon_min:
+            self.epsilon *= self.epsilon_decay
+        print(f"{self.name} selected move: {self.selected_move}")
+        self.show_move_info(self.selected_move)
+        self.confirm_attack(opponent)
+
+    def select_move_automatically(self, opponent):
+        state = self.get_state_for_model(self, opponent)
+        q_values = self.model.predict(np.array(state).reshape(1, -1).astype(np.float32))
+        best_move_index = np.argmax(q_values)
+        best_move = self.moveset[best_move_index]
+        self.selected_move = best_move
+        print(f"{self.name} usa {self.selected_move}!")
+        self.confirm_attack(opponent)
+
+    def select_random_move(self, opponent):
+        self.selected_move = random.choice(self.moveset)
+        print(f"{self.name} randomly selected move: {self.selected_move}")
+        self.show_move_info(self.selected_move)
+        self.confirm_attack(opponent)
+
+    def use_move(self, opponent, terrain=None, weather=None):
+        """Execute the selected move against the opponent, considering terrain and weather."""
+        if self.hp <= 0:  # Prevent fainted Pokémon from using a move
+            print(f"{self.name} is fainted and cannot move!")
+            return
+
+        if not self.selected_move:  # Ensure a move is selected
+            return
+
+        # Apply terrain and weather effects before using the move
+        if terrain:
+            terrain.apply_effects(self)
+
+        if weather:
+            weather.apply_effects(self)
+
+        move = Move(self.selected_move)
+
+        # Check for protection status
+        if self.protected:
+            print(f"{self.name} is protected by Protect! The attack fails.")
+            self.protected = False  # Reset protection after use
+            return
+
+        move_info = self.get_move_info(self.selected_move)
+        if move_info:
+            move_name, move_type, move_power, move_accuracy, damage_class, status_effects = move_info
+            print(f"{self.name} used {self.selected_move}!")
+            print(f"Move info: Name={move_name}, Type={move_type}, Power={move_power}, Accuracy={move_accuracy}, Class={damage_class}")
+
+            if self.resolve_status():  # Check if Pokémon can move based on status conditions
+                if move_power:  # Check if the move has power (deals damage)
+                    damage = Move.calculate_damage(self, opponent, move_info)
+                    print(f"Damage calculated: {damage:.2f}")
+                    opponent.hp -= damage
+                    opponent.hp = max(opponent.hp, 0)  # Ensure HP doesn't go below 0
+                    print(f"{opponent.name}'s HP dropped to {opponent.hp}")
+                    self.update_memory(opponent, damage)
+                else:
+                    print("Move has no power (might be a status move).")
+
+                # Apply any status effects from the move
+                for status in status_effects:
+                    self.apply_status_effect(opponent, status)
+            else:
+                print(f"{self.name} is unable to attack due to status {self.status}.")
+        else:
+            print(f"Could not retrieve move info for {self.selected_move}")
+
+        # Clear the selected move after execution
+        self.selected_move = None
+
+    def confirm_attack(self, opponent):
+        if not self.selected_move:  # Check if a move has been selected
+            print("No move selected.")
+            return
+        
+        # Ensure the move is only used once per turn
+        self.use_move(opponent)
+        self.selected_move = None
+
+    def get_move_info(self, move):
+        try:
+            move_data = pb.move(move.lower())
+            if move_data:
+                move_name = move_data.name.capitalize()
+                move_type = move_data.type.name.capitalize()
+                move_power = move_data.power if move_data.power else 0
+                move_accuracy = move_data.accuracy if move_data.accuracy else 100
+                damage_class = move_data.damage_class.name.capitalize() if move_data.damage_class else "Status"
+                status_effects = []
+                for effect in move_data.effect_entries:
+                    effect_text = effect.effect
+                    if "paralyze" in effect_text:
+                        status_effects.append("paralyze")
+                    elif "burn" in effect_text:
+                        status_effects.append("burn")
+                    elif "freeze" in effect_text:
+                        status_effects.append("freeze")
+                    elif "sleep" in effect_text:
+                        status_effects.append("sleep")
+                    elif "poison" in effect_text:
+                        status_effects.append("poison")
+                    elif "confuse" in effect_text:
+                        status_effects.append("confuse")
+                return move_name, move_type, move_power, move_accuracy, damage_class, status_effects
+        except Exception as e:
+            print(f"Error retrieving move info: {e}")
+        return None, None, None, None, None, []
+
+    def show_move_info(self, move):
+        move_info = self.get_move_info(move)
+        if move_info:
+            move_name, move_type, move_power, move_accuracy, damage_class, status_effects = move_info
+            print(f"Move: {move_name}")
+            print(f"Type: {move_type}")
+            print(f"Power: {move_power}")
+            print(f"Accuracy: {move_accuracy}")
+            print(f"Class: {damage_class}")
+            if status_effects:
+                print(f"Status Effects: {', '.join(status_effects)}")
+        else:
+            print(f"Could not retrieve information for move: {move}")
+
+    def show_moves(self):
+        print(f"Available moves for {self.name}:")
+        for i, move in enumerate(self.moveset, start=1):
+            print(f"{i}. {move}")
+
+    def select_move_manually(self):
+        self.show_moves()
+        move_index = int(input("Choose a move: ")) - 1
+        if 0 <= move_index < len(self.moveset):
+            self.selected_move = self.moveset[move_index]
+            print(f"{self.name} selected move: {self.selected_move}")
+        else:
+            print("Invalid move selection.")
+
+    def get_type_advantage(self, opponent):
+        advantage = 1.0
+        for opponent_type in [opponent.type1, opponent.type2]:
+            if opponent_type:
+                multiplier = pb.type_damage_multiplier(self.type1, opponent_type)
+                if self.type2:
+                    multiplier *= pb.type_damage_multiplier(self.type2, opponent_type)
+                advantage *= multiplier
+        return advantage
+
+    def get_state_for_model(self, agent_pokemon, opponent_pokemon):
+        agent_hp = agent_pokemon.hp
+        opponent_hp = opponent_pokemon.hp
+        agent_type1 = type_to_int[agent_pokemon.type1.lower()]
+        agent_type2 = type_to_int[agent_pokemon.type2.lower()] if agent_pokemon.type2 else type_to_int["none"]
+        opponent_type1 = type_to_int[opponent_pokemon.type1.lower()]
+        opponent_type2 = type_to_int[opponent_pokemon.type2.lower()] if opponent_pokemon.type2 else type_to_int["none"]
+        return (agent_hp, opponent_hp, agent_type1, agent_type2, opponent_type1, opponent_type2)
+
+    def update_memory(self, opponent, damage):
+        state = tuple(self.get_state_for_model(self, opponent))
+        reward = damage
+        next_state = tuple(self.get_state_for_model(opponent, self))
+        self.memory.append((state, self.selected_move, reward, next_state))
+    
+    def apply_status_effect(self, opponent, status):
+        """Applies a status effect to the opponent if not already afflicted."""
+        if status not in opponent.status:
+            opponent.status[status] = 0  # Initial status counter (can be incremented if needed)
+            print(f"{opponent.name} was affected by {status}!")
+        else:
+            print(f"{opponent.name} is already affected by {status}.")
+
+    def resolve_status(self):
+        if not self.status:
+            return True
+        
+        can_move = True
+        new_statuses = {}
+
+        for status, counter in self.status.items():
+            if status == "paralyze":
+                if random.random() < 0.25:
+                    print(f"{self.name} está paralisado e não pode se mover!")
+                    can_move = False
+                new_statuses[status] = counter
+            elif status == "burn":
+                burn_damage = self.hp * 0.0625 if self.guts_ability else self.hp * 0.125
+                self.hp -= burn_damage
+                print(f"{self.name} está queimado e perdeu {burn_damage:.2f} HP!")
+                new_statuses[status] = counter
+            elif status == "freeze":
+                if random.random() < 0.2:
+                    print(f"{self.name} descongelou!")
+                else:
+                    print(f"{self.name} está congelado e não pode se mover!")
+                    can_move = False
+                    new_statuses[status] = counter
+            elif status == "sleep":
+                if counter >= 1:
+                    print(f"{self.name} acordou!")
+                else:
+                    print(f"{self.name} está dormindo e não pode se mover!")
+                    can_move = False
+                    new_statuses[status] = counter + 1
+            elif status == "poisoned":
+                poison_damage = self.hp * 0.125
+                self.hp -= poison_damage
+                print(f"{self.name} está envenenado e perdeu {poison_damage:.2f} HP!")
+                new_statuses[status] = counter
+            elif status == "badly poisoned":
+                poison_damage = self.hp * (0.0625 * (counter + 1))
+                self.hp -= poison_damage
+                print(f"{self.name} está gravemente envenenado e perdeu {poison_damage:.2f} HP!")
+                new_statuses[status] = counter + 1
+            elif status == "confused":
+                if random.random() < 0.33:
+                    confusion_damage = self.hp * 0.1
+                    self.hp -= confusion_damage
+                    print(f"{self.name} está confuso e se machucou na confusão!")
+                    can_move = False
+                else:
+                    print(f"{self.name} superou a confusão!")
+                new_statuses[status] = counter
+        
+        self.status = new_statuses
+        return can_move
+    
+    def compare_speed(self, other):
+        """Compara a velocidade deste Pokémon com outro Pokémon."""
+        if self.speed > other.speed:
+            return self
+        elif self.speed < other.speed:
+            return other
+        else:
+            return random.choice([self, other])
+
+    def reset(self):
+        self.hp = self.calculate_hp_stat(self.base_hp, self.ivs['hp'], self.evs['hp'], self.level)
+        self.attack = self.calculate_stat(self.base_attack, self.ivs['attack'], self.evs['attack'], self.level)
+        self.attack = self.apply_nature_effects('attack')
+        self.defense = self.calculate_stat(self.base_defense, self.ivs['defense'], self.evs['defense'], self.level)
+        self.defense = self.apply_nature_effects('defense')
+        self.sp_attack = self.calculate_stat(self.base_sp_attack, self.ivs['sp_attack'], self.evs['sp_attack'], self.level)
+        self.sp_attack = self.apply_nature_effects('sp_attack')
+        self.sp_defense = self.calculate_stat(self.base_sp_defense, self.ivs['sp_defense'], self.evs['sp_defense'], self.level)
+        self.sp_defense = self.apply_nature_effects('sp_defense')
+        self.speed = self.calculate_stat(self.base_speed, self.ivs['speed'], self.evs['speed'], self.level)
+        self.speed = self.apply_nature_effects('speed')
+        self.attack = self.apply_stat_change(self.attack, self.stat_stages["attack"])
+        self.defense = self.apply_stat_change(self.defense, self.stat_stages["defense"])
+        self.sp_attack = self.apply_stat_change(self.sp_attack, self.stat_stages["sp_attack"])
+        self.sp_defense = self.apply_stat_change(self.sp_defense, self.stat_stages["sp_defense"])
+        self.speed = self.apply_stat_change(self.speed, self.stat_stages["speed"])
+        self.status = {}  # Resetar todos os status
+        self.stat_stages = {"attack": 0, "defense": 0, "sp_attack": 0, "sp_defense": 0, "speed": 0}
+
+# terrain.py
+class Terrain:
+    def __init__(self, terrain_type):
+        self.terrain_type = terrain_type
+        self.turns_left = 5  # Duração padrão para efeitos de terreno
+
+    def apply_effects(self, pokemon):
+        if self.terrain_type == "Electric Terrain":
+            if pokemon.on_ground:
+                pokemon.wake_up()
+                if "Electric" in pokemon.type1 or "Electric" in pokemon.type2:
+                    pokemon.attack *= 1.3
+                if pokemon.ability == "Surge Surfer":
+                    pokemon.speed *= 2
+                if pokemon.ability == "Hadron Engine":
+                    pokemon.increase_stat("sp_attack", 1)
+                if pokemon.holding_item == "Electric Seed":
+                    pokemon.increase_stat("defense", 1)
+                    pokemon.consume_item()
+
+        elif self.terrain_type == "Grassy Terrain":
+            if pokemon.on_ground:
+                pokemon.hp += pokemon.base_hp * 0.0625  # Restaura 1/16 do HP
+                if "Grass" in pokemon.type1 or "Grass" in pokemon.type2:
+                    pokemon.attack *= 1.3
+                if pokemon.ability == "Grass Pelt":
+                    pokemon.increase_stat("defense", 1)
+                if pokemon.holding_item == "Grassy Seed":
+                    pokemon.increase_stat("defense", 1)
+                    pokemon.consume_item()
+
+        elif self.terrain_type == "Misty Terrain":
+            if pokemon.on_ground:
+                pokemon.prevent_status_conditions()
+                if "Dragon" in pokemon.type1 or "Dragon" in pokemon.type2:
+                    pokemon.dragon_moves_power *= 0.5
+                if pokemon.holding_item == "Misty Seed":
+                    pokemon.increase_stat("sp_defense", 1)
+                    pokemon.consume_item()
+
+        elif self.terrain_type == "Psychic Terrain":
+            if pokemon.on_ground:
+                pokemon.prevent_priority_moves()
+                if "Psychic" in pokemon.type1 or "Psychic" in pokemon.type2:
+                    pokemon.attack *= 1.3
+                if pokemon.holding_item == "Psychic Seed":
+                    pokemon.increase_stat("sp_defense", 1)
+                    pokemon.consume_item()
+
+    def decrement_turn(self):
+        self.turns_left -= 1
+        if self.turns_left <= 0:
+            print(f"{self.terrain_type} dissipou-se!")
+            self.terrain_type = None
+
+    def is_active(self):
+        return self.terrain_type is not None
+
+#trainer.py
+import random
+
+class Trainer:
+    def __init__(self, name):
+        self.name = name
+        self.pokemon_team = []
+        self.active_pokemon = None
+
+    def add_pokemon(self, pokemon):
+        self.pokemon_team.append(pokemon)
+
+    def switch_active_pokemon(self, index):
+        if index < len(self.pokemon_team):
+            self.active_pokemon = self.pokemon_team[index]
+            print(f"{self.name} escolheu {self.active_pokemon.name} como Pokémon ativo.")
+        else:
+            print("Índice inválido.")
+
+    def choose_active_pokemon(self):
+        # Filter out fainted Pokémon (HP <= 0)
+        available_pokemons = [pokemon for pokemon in self.pokemon_team if pokemon.hp > 0]
+        
+        if available_pokemons:
+            self.active_pokemon = random.choice(available_pokemons)
+            print(f"{self.name} escolheu {self.active_pokemon.name} como Pokémon ativo.")
+        else:
+            # If no Pokémon are available, the trainer has lost
+            print(f"{self.name} não tem nenhum Pokémon disponível para lutar.")
+            self.active_pokemon = None  # Set to None if no Pokémon are available
+            return False
+        return True
+
+    def select_random_pokemon(self):
+        available_pokemons = [pokemon for pokemon in self.pokemon_team if pokemon.hp > 0]
+        if available_pokemons:
+            self.active_pokemon = random.choice(available_pokemons)
+            print(f"{self.name} randomly selected {self.active_pokemon.name} as active Pokémon.")
+        else:
+            print(f"{self.name} has no available Pokémon.")
+
+    def battle_turn(self, opponent_trainer, weather=None):
+        """Realiza um turno de batalha, considerando os efeitos de clima e terreno."""
+        if self.active_pokemon.hp <= 0:  # Check if the active Pokémon is fainted
+            print(f"{self.active_pokemon.name} is fainted and cannot move!")
+            if not self.handle_fainted_pokemon():  # Try to switch to another Pokémon
+                return  # End the turn if no Pokémon are available
+        if weather and weather.is_active():
+            weather.apply_effects(self.active_pokemon)
+
+        # Lógica de seleção e execução de movimentos
+        self.active_pokemon.select_move(opponent_trainer.active_pokemon)
+        self.active_pokemon.use_move(opponent_trainer.active_pokemon, weather=weather)
+
+        # Verifique se o Pokémon oponente desmaiou
+        if opponent_trainer.active_pokemon.hp <= 0:
+            print(f"{opponent_trainer.active_pokemon.name} desmaiou!")
+            if not opponent_trainer.handle_fainted_pokemon():
+                return  # If no Pokémon are left, end the battle
+
+    def handle_fainted_pokemon(self):
+        """Handle the situation when the active Pokémon faints."""
+        print(f"{self.active_pokemon.name} desmaiou!")
+        if not any(pokemon.hp > 0 for pokemon in self.pokemon_team):
+            print(f"{self.name} não tem mais Pokémon disponíveis.")
+            return False  # End the battle if no Pokémon are left
+        else:
+            self.choose_active_pokemon()  # Choose another Pokémon if available
+            return True  # Return True if a new Pokémon is selected
+
+    def all_pokemons_fainted(self):
+        return all(pokemon.hp == 0 for pokemon in self.pokemon_team)
+
+#utils.py
+import random
+from google.cloud import firestore
+from fetch_functions import fetch_stat_multipliers
+import pickle
+import os
+
+def get_random_nature(natures_ref):
+    try:
+        natures = natures_ref.stream()
+        nature_list = [nature.id for nature in natures]
+        if nature_list:
+            return random.choice(nature_list)
+        else:
+            raise ValueError("Não há naturezas disponíveis no banco de dados.")
+    except Exception as e:
+        print(f"Erro ao acessar o Firestore: {e}")
+        raise
+    
+def get_stat_multipliers():
+    return fetch_stat_multipliers()
+
+def save_model(model, filename="model.pkl"):
+    """
+    Save the model to a file using pickle.
+
+    Parameters:
+    model : object
+        The model or object to be saved.
+    filename : str
+        The filename for the saved model (default is 'model.pkl').
+
+    Returns:
+    None
+    """
+    # Define the directory path where you want to save the model
+    directory = r"models"
+    
+    # Ensure the directory exists
+    os.makedirs(directory, exist_ok=True)
+    
+    # Combine the directory path and filename
+    filepath = os.path.join(directory, filename)
+    
+    try:
+        with open(filepath, 'wb') as file:
+            pickle.dump(model, file)
+        print(f"Model saved successfully at {filepath}")
+    except Exception as e:
+        print(f"An error occurred while saving the model: {e}")
+
+def load_model(filename="model.pkl"):
+    """
+    Load a model from a file using pickle.
+
+    Parameters:
+    filename : str
+        The filename of the saved model (default is 'model.pkl').
+
+    Returns:
+    model : object
+        The loaded model.
+    """
+    # Define the directory path where the model is saved
+    directory = r"models"
+    
+    # Combine the directory path and filename
+    filepath = os.path.join(directory, filename)
+    
+    try:
+        with open(filepath, 'rb') as file:
+            model = pickle.load(file)
+        print(f"Model loaded successfully from {filepath}")
+        return model
+    except Exception as e:
+        print(f"An error occurred while loading the model: {e}")
+        return None
+
+#weather.py
+class Weather:
+    def __init__(self, weather_type=None):
+        self.weather_type = weather_type
+        self.turns_left = 0  # Duração do clima em turnos
+
+    def activate_weather(self, weather_type, duration=5):
+        self.weather_type = weather_type
+        self.turns_left = duration
+        print(f"O clima mudou para {self.weather_type} e durará {self.turns_left} turnos.")
+
+    def decrement_turn(self):
+        self.turns_left -= 1
+        if self.turns_left <= 0:
+            print(f"O clima {self.weather_type} dissipou-se!")
+            self.weather_type = None
+
+    def is_active(self):
+        return self.weather_type is not None
+
+    def apply_effects(self, pokemon):
+        if not self.is_active():
+            return
+        
+        if self.weather_type == "Sunshine":
+            self._apply_sunshine_effects(pokemon)
+        elif self.weather_type == "Harsh Sunshine":
+            self._apply_harsh_sunshine_effects(pokemon)
+        elif self.weather_type == "Rain":
+            self._apply_rain_effects(pokemon)
+        elif self.weather_type == "Heavy Rain":
+            self._apply_heavy_rain_effects(pokemon)
+        elif self.weather_type == "Hail":
+            self._apply_hail_effects(pokemon)
+        elif self.weather_type == "Snow":
+            self._apply_snow_effects(pokemon)
+        elif self.weather_type == "Sandstorm":
+            self._apply_sandstorm_effects(pokemon)
+        elif self.weather_type == "Strong Winds":
+            self._apply_strong_winds_effects(pokemon)
+        elif self.weather_type == "Fog":
+            self._apply_fog_effects(pokemon)
+
+    def _apply_sunshine_effects(self, pokemon):
+        if pokemon.type1 == "Fire" or pokemon.type2 == "Fire":
+            pokemon.attack *= 1.5
+        if pokemon.type1 == "Water" or pokemon.type2 == "Water":
+            pokemon.attack *= 0.5
+        #if pokemon.ability == "Chlorophyll":
+        #    pokemon.speed *= 2
+       # if pokemon.ability == "Solar Power":
+        #    pokemon.sp_attack *= 1.5
+        #    pokemon.hp -= pokemon.max_hp * 0.1  # Reduz o HP a cada turno
+
+    def _apply_harsh_sunshine_effects(self, pokemon):
+        if pokemon.type1 == "Fire" or pokemon.type2 == "Fire":
+            pokemon.attack *= 1.5
+        if pokemon.type1 == "Water" or pokemon.type2 == "Water":
+            pokemon.attack = 0  # Movimentos de água não funcionam
+        #if pokemon.ability == "Chlorophyll":
+        #    pokemon.speed *= 2
+        #if pokemon.ability == "Solar Power":
+        #    pokemon.sp_attack *= 1.5
+        #    pokemon.hp -= pokemon.max_hp * 0.1  # Reduz o HP a cada turno
+
+    def _apply_rain_effects(self, pokemon):
+        if pokemon.type1 == "Water" or pokemon.type2 == "Water":
+            pokemon.attack *= 1.5
+        if pokemon.type1 == "Fire" or pokemon.type2 == "Fire":
+            pokemon.attack *= 0.5
+       # if pokemon.ability == "Swift Swim":
+        #    pokemon.speed *= 2
+       # if pokemon.ability == "Dry Skin":
+        #    pokemon.hp += pokemon.max_hp * 0.125  # Recupera 1/8 do HP por turno
+
+    def _apply_heavy_rain_effects(self, pokemon):
+        if pokemon.type1 == "Water" or pokemon.type2 == "Water":
+            pokemon.attack *= 1.5
+        if pokemon.type1 == "Fire" or pokemon.type2 == "Fire":
+            pokemon.attack = 0  # Movimentos de fogo não funcionam
+        #if pokemon.ability == "Swift Swim":
+        #    pokemon.speed *= 2
+      #  if pokemon.ability == "Dry Skin":
+       #     pokemon.hp += pokemon.max_hp * 0.125  # Recupera 1/8 do HP por turno
+
+    def _apply_hail_effects(self, pokemon):
+        if pokemon.type1 != "Ice" and pokemon.type2 != "Ice":
+            pokemon.hp -= pokemon.max_hp * 0.0625  # 1/16 do HP perdido a cada turno
+       # if pokemon.ability == "Snow Cloak":
+        #    pokemon.evasion *= 1.2
+
+    def _apply_snow_effects(self, pokemon):
+        if pokemon.type1 == "Ice" or pokemon.type2 == "Ice":
+            pokemon.defense *= 1.5  # Aumenta a defesa dos Pokémon do tipo Gelo
+
+    def _apply_sandstorm_effects(self, pokemon):
+        if pokemon.type1 in ["Rock", "Ground", "Steel"] or pokemon.type2 in ["Rock", "Ground", "Steel"]:
+            pokemon.sp_defense *= 1.5  # Aumenta a defesa especial desses tipos
+        else:
+            pokemon.hp -= pokemon.max_hp * 0.0625  # 1/16 do HP perdido a cada turno
+
+    def _apply_strong_winds_effects(self, pokemon):
+        if "Flying" in [pokemon.type1, pokemon.type2]:
+            print(f"{pokemon.name} está protegido por Strong Winds!")
+            # Lógica para reduzir o dano de movimentos super efetivos contra Flying
+
+            
+            def modify_damage(damage, move_type):
+                effectiveness = pokemon.get_type_effectiveness(move_type, ["Flying"])
+                if effectiveness > 1:  # Se o movimento é super efetivo contra Flying
+                    return damage * 0.5  # Reduz o dano pela metade
+                return damage
+            
+            # Associa a função modify_damage ao Pokémon enquanto o clima estiver ativo
+            pokemon.modify_damage = modify_damage
+
+    def _apply_fog_effects(self, pokemon):
+        # Fog reduz a precisão de todos os Pokémon
+        pokemon.accuracy *= 0.6
+        print(f"A precisão de {pokemon.name} foi reduzida por Fog.")

@@ -1,0 +1,7 @@
+google-cloud-firestore
+firebase-admin
+tensorflow[and-cuda]
+pokebase
+numpy
+requests
+tqdm

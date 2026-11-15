@@ -1,0 +1,72 @@
+# Pokémon VGC AI
+
+Simulador de batalhas Pokémon (formato VGC, duplas) com agentes de aprendizado por reforço.
+Usa a PokéAPI (via `pokebase`) e o Firestore como fonte de dados, e TensorFlow para os modelos.
+
+## Estrutura do projeto
+
+```
+PokemonIAVGC/
+├── main.py                     # ponto de entrada: monta times, simula e treina
+├── requirements.txt
+├── scripts/
+│   ├── seed_pokemon_types.py   # popula o Firestore com os tipos dos Pokémon
+│   └── check_gpu.py            # confere se o TensorFlow enxerga a GPU
+├── tests/                      # testes automatizados (a preencher)
+├── docs/legacy/                # material antigo, só para consulta
+├── models_saved/               # modelos treinados (ignorado pelo git)
+└── vgc_ai/
+    ├── config.py               # caminhos, credenciais e constantes
+    ├── data/
+    │   ├── firebase_client.py  # inicialização única do Firebase
+    │   ├── repository.py       # leituras do Firestore (bans, tipos, naturezas...)
+    │   ├── pokeapi.py          # consultas à PokéAPI
+    │   └── team_builder.py     # geração aleatória de times
+    ├── models/
+    │   ├── pokemon.py          # classe Pokemon (stats, status, agente RL)
+    │   ├── move.py             # classe Move e cálculo de dano
+    │   └── ability.py          # habilidades
+    ├── battle/
+    │   ├── battle.py           # laço da batalha
+    │   ├── rules.py            # regras (nível, tamanho do time, restrições)
+    │   ├── trainer.py          # treinador e seus turnos
+    │   ├── weather.py          # clima
+    │   └── terrain.py          # terreno
+    ├── ai/
+    │   └── persistence.py      # salvar/carregar objetos com pickle
+    └── engine/                 # NOVO motor de efeitos (veja docs/ENGINE.md)
+        ├── battle.py           # estado, eventos e primitivas
+        ├── abilities/          # abilities por tema
+        ├── catalog.py          # leitura de data/catalog/*.json
+        └── coverage.py         # relatório do que está implementado
+```
+
+## Como executar
+
+1. Crie o ambiente e instale as dependências:
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate        # no Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+2. Configure as credenciais do Firebase, de uma das duas formas:
+   - salve o arquivo como `firebase-credentials.json` na raiz do projeto; ou
+   - aponte para ele com a variável de ambiente `FIREBASE_CREDENTIALS`.
+
+   Esse arquivo é secreto e já está no `.gitignore`.
+3. (Opcional) defina `MODELS_DIR` para mudar onde os modelos treinados são salvos
+   (padrão: `models_saved/`).
+4. Baixe o catálogo de golpes/abilities (uma vez, precisa de internet) e confira a cobertura:
+   ```bash
+   python scripts/build_catalog.py
+   python scripts/coverage_report.py
+   python -m unittest discover -s tests -t .
+   ```
+5. Rode o simulador a partir da raiz do projeto:
+   ```bash
+   python main.py
+   ```
+
+## Licença
+
+Esse produto foi feito apenas para ser apresentado como um TCC e como uma ferramenta para auxiliar jogadores competitivos do VGC, produto feito sem qualquer visão de lucro que possa prejudicar de alguma forma as empresas: **The Pokémon Company**; **Game Freak**; **Nintendo**.
