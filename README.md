@@ -9,11 +9,17 @@ Usa a PokéAPI (via `pokebase`) e o Firestore como fonte de dados, e TensorFlow 
 PokemonIAVGC/
 ├── main.py                     # ponto de entrada: monta times, simula e treina
 ├── requirements.txt
+├── CLAUDE.md                   # guia para o Claude em chats novos (leia primeiro)
 ├── scripts/
+│   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura
 │   ├── seed_pokemon_types.py   # popula o Firestore com os tipos dos Pokémon
 │   └── check_gpu.py            # confere se o TensorFlow enxerga a GPU
-├── tests/                      # testes automatizados (a preencher)
-├── docs/legacy/                # material antigo, só para consulta
+├── tests/                      # testes automatizados do motor (veja docs/partes/07-testes.md)
+├── docs/
+│   ├── ENGINE.md               # referência técnica do motor
+│   ├── partes/                 # um doc por parte do projeto, com como verificar
+│   ├── COVERAGE.md, MOVES_COVERAGE.md   # gerados por scripts, não editar
+│   └── legacy/                 # material antigo, só para consulta
 ├── models_saved/               # modelos treinados (ignorado pelo git)
 └── vgc_ai/
     ├── config.py               # caminhos, credenciais e constantes
@@ -61,6 +67,7 @@ PokemonIAVGC/
    python scripts/build_catalog.py
    python scripts/coverage_report.py
    python -m unittest discover -s tests -t .
+   python scripts/verify.py          # roda tudo de uma vez
    ```
 5. Rode o simulador a partir da raiz do projeto:
    ```bash

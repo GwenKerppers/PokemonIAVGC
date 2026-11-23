@@ -1,0 +1,164 @@
+"""Verificação geral do projeto: roda tudo que dá para checar sem internet nem GPU.
+
+Uso, a partir da raiz do projeto:
+    python scripts/verify.py
+
+Checagens:
+  1. testes automatizados (unittest);
+  2. isolamento do motor: vgc_ai/engine não pode importar o código antigo
+     (models, battle, data, ai) nem TensorFlow/Firebase/pokebase;
+  3. catálogo: arquivos existem e todos os golpes carregam;
+  4. relatórios de cobertura: regenera docs/COVERAGE.md e docs/MOVES_COVERAGE.md
+     e avisa se estavam desatualizados;
+  5. registros: abilities/golpes registrados que não existem no catálogo.
+
+Sai com código 1 se algo falhar. Avisos (⚠) não derrubam a verificação.
+"""
+import ast
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+FORBIDDEN_PREFIXES = (
+    "vgc_ai.models", "vgc_ai.battle", "vgc_ai.data", "vgc_ai.ai",
+    "tensorflow", "firebase_admin", "google.cloud", "pokebase",
+)
+REPORT_DOCS = ("docs/COVERAGE.md", "docs/MOVES_COVERAGE.md")
+
+failures = []
+warnings = []
+
+
+def ok(msg):
+    print(f"  ✔ {msg}")
+
+
+def fail(msg):
+    failures.append(msg)
+    print(f"  ✘ {msg}")
+
+
+def warn(msg):
+    warnings.append(msg)
+    print(f"  ⚠ {msg}")
+
+
+def check_tests():
+    print("1. Testes automatizados")
+    proc = subprocess.run(
+        [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
+        cwd=ROOT, capture_output=True, text=True)
+    tail = [ln for ln in proc.stderr.strip().splitlines() if ln.strip()]
+    ran = next((ln for ln in tail if ln.startswith("Ran ")), "")
+    if proc.returncode == 0:
+        ok(f"{ran} — OK")
+    else:
+        fail("testes falharam:\n" + "\n".join(tail[-25:]))
+
+
+def _imports(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                yield a.name, node.lineno
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module, node.lineno
+
+
+def check_engine_isolation():
+    print("2. Isolamento do motor (vgc_ai/engine)")
+    bad = []
+    for path in sorted((ROOT / "vgc_ai" / "engine").rglob("*.py")):
+        for mod, line in _imports(path):
+            if mod.startswith(FORBIDDEN_PREFIXES):
+                bad.append(f"{path.relative_to(ROOT)}:{line} importa {mod}")
+    if bad:
+        fail("o motor importa código antigo/pesado:\n    " + "\n    ".join(bad))
+    else:
+        ok("o motor não importa models/battle/data/ai nem TensorFlow/Firebase/pokebase")
+
+
+def check_catalog():
+    print("3. Catálogo")
+    try:
+        from vgc_ai.engine import catalog
+        moves = catalog.load_moves()
+        abilities = catalog.load_abilities()
+        pokedex = catalog.load_json("pokedex")
+        catalog.load_json("learnsets")
+        ok(f"{len(moves)} golpes, {len(abilities)} abilities, {len(pokedex)} entradas no pokédex")
+        return moves, abilities
+    except FileNotFoundError as e:
+        fail(str(e))
+    except Exception as e:  # noqa: BLE001
+        fail(f"erro ao ler o catálogo: {type(e).__name__}: {e}")
+    return None, None
+
+
+def check_reports():
+    print("4. Relatórios de cobertura")
+    before = {}
+    for rel in REPORT_DOCS:
+        p = ROOT / rel
+        before[rel] = p.read_text(encoding="utf-8") if p.exists() else None
+    for script in ("scripts/coverage_report.py", "scripts/moves_report.py"):
+        proc = subprocess.run([sys.executable, script], cwd=ROOT, capture_output=True, text=True)
+        if proc.returncode != 0:
+            fail(f"{script} falhou:\n{proc.stderr[-600:]}")
+            return
+    for rel in REPORT_DOCS:
+        after = (ROOT / rel).read_text(encoding="utf-8")
+        if before[rel] is None:
+            warn(f"{rel} não existia; foi gerado agora")
+        elif before[rel] != after:
+            warn(f"{rel} estava desatualizado; foi regenerado (inclua no commit)")
+        else:
+            ok(f"{rel} em dia")
+
+
+def check_registries(moves, abilities):
+    print("5. Registros x catálogo")
+    if moves is None or abilities is None:
+        warn("pulado (catálogo não carregou)")
+        return
+    import vgc_ai.engine.abilities  # noqa: F401
+    from vgc_ai.engine.registry import ABILITIES
+    from vgc_ai.engine.special_moves import SPECIAL_MOVES
+    from vgc_ai.engine.registry import to_id
+
+    ab_ids = {to_id(v.get("name", k)) for k, v in abilities.items()} | set(abilities)
+    ghost_ab = sorted(i for i in ABILITIES if i not in ab_ids)
+    if ghost_ab:
+        warn(f"{len(ghost_ab)} abilities registradas fora do catálogo Gen 9 "
+             f"(conferir o nome): {', '.join(ghost_ab[:8])}{'…' if len(ghost_ab) > 8 else ''}")
+    else:
+        ok("todas as abilities registradas existem no catálogo")
+
+    ghost_mv = sorted(i for i in SPECIAL_MOVES if i not in moves)
+    if ghost_mv:
+        warn(f"{len(ghost_mv)} golpes especiais fora do catálogo Gen 9: "
+             f"{', '.join(ghost_mv[:8])}{'…' if len(ghost_mv) > 8 else ''}")
+    else:
+        ok("todos os golpes com regra própria existem no catálogo")
+
+
+def main():
+    print(f"Verificando {ROOT.name}\n")
+    check_tests()
+    check_engine_isolation()
+    moves, abilities = check_catalog()
+    check_reports()
+    check_registries(moves, abilities)
+    print()
+    if failures:
+        print(f"FALHOU: {len(failures)} problema(s), {len(warnings)} aviso(s).")
+        sys.exit(1)
+    print(f"OK — nenhuma falha, {len(warnings)} aviso(s).")
+
+
+if __name__ == "__main__":
+    main()

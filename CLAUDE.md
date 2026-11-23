@@ -1,0 +1,97 @@
+# CLAUDE.md — guia para o Claude neste projeto
+
+Leia este arquivo inteiro antes de mexer em qualquer coisa. Depois leia **só** o doc da parte
+em que vai trabalhar (tabela abaixo). Este arquivo descreve o estado de **2026-11-23**; os números
+exatos de cobertura mudam, então confira sempre com os comandos da seção "Verificar".
+
+## O projeto em 5 linhas
+
+- **PokemonIAVGC**: simulador de batalhas Pokémon VGC (duplas, Gen 9) + IA por aprendizado por reforço. É um TCC.
+- O dono roda no **WSL (Ubuntu)** com GPU funcionando (TensorFlow).
+- Existem **dois sistemas convivendo**:
+  1. **Motor novo** (`vgc_ai/engine/`): efeitos de abilities, golpes, condições e turno, fiel ao Pokémon Showdown. **Isolado e testado** (nenhuma dependência de TensorFlow/Firebase/pokebase).
+  2. **Código antigo** (`vgc_ai/models/`, `battle/`, `data/`, `ai/`, `main.py`): simulação + IA com TensorFlow, Firestore e PokéAPI. **É o que o `main.py` ainda usa.**
+- O motor novo **ainda não está ligado** ao `main.py`. Ligar e substituir `battle/` antigo é a fase 4 (ver `docs/ENGINE.md`).
+- Decisão do dono: **cobrir todas as abilities e golpes primeiro, só depois ligar à batalha**. Prioridade é efeito **totalmente correto**, não rápido.
+
+## Mapa: qual doc ler para cada parte
+
+| Vai mexer em... | Leia |
+|---|---|
+| Catálogo (`data/catalog/*.json`), `build_catalog.py`, leitura de dados | `docs/partes/01-catalogo.md` |
+| Núcleo do motor: `engine/battle.py`, eventos, `modifiers`, `damage`, `typechart`, `pokemon` | `docs/partes/02-nucleo-do-motor.md` |
+| Abilities (`engine/abilities/*`) | `docs/partes/03-abilities.md` |
+| Golpes: `executor`, `special_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
+| Condições de campo, voláteis, turno (`conditions`, `volatiles`, `turn`) | `docs/partes/05-condicoes-e-turno.md` |
+| Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` |
+| Escrever/rodar testes | `docs/partes/07-testes.md` |
+| Referência técnica geral do motor | `docs/ENGINE.md` |
+| O que falta implementar | `docs/COVERAGE.md` (abilities) e `docs/MOVES_COVERAGE.md` (golpes) — **gerados, não editar** |
+
+## Verificar (rode sempre, antes e depois de mexer)
+
+```bash
+python scripts/verify.py                       # tudo de uma vez (testes, isolamento, catálogo, relatórios, registros)
+python -m unittest discover -s tests -t .      # só os testes
+python scripts/coverage_report.py              # regenera docs/COVERAGE.md
+python scripts/moves_report.py                 # regenera docs/MOVES_COVERAGE.md
+```
+
+`verify.py` deve terminar com `OK — nenhuma falha`. Avisos (⚠) são esperados hoje: abilities e golpes
+registrados que não aparecem no catálogo atual (provavelmente Mega/Primal/Past etc.; conferir caso a caso).
+O catálogo precisa existir (`data/catalog/`); se não existir, `python scripts/build_catalog.py` (precisa de internet).
+
+## Regras de trabalho (invariantes do projeto)
+
+1. **O motor não importa o código antigo.** `vgc_ai/engine/**` nunca importa `vgc_ai.models/battle/data/ai`, nem `tensorflow`, `firebase_admin`, `pokebase`. O `verify.py` checa isso.
+2. **Fidelidade ao Pokémon Showdown** é a referência de comportamento (ordem de eventos, aritmética em 4096avos via `modifiers.modify/chain`, ordem do cálculo de dano). Em dúvida, siga o Showdown, não a intuição.
+3. **Toda ability, golpe, condição ou volátil novo vem com teste** em `tests/`, e `verify.py` precisa continuar OK.
+4. Abilities usam `@ability("Nome")` (`engine/registry.py`); golpes com regra própria usam `@special_move("Nome")` (`engine/special_moves.py`); condições usam `@condition(...)` (`engine/conditions.py`). Ids sempre via `to_id()`.
+5. Algo que depende de outra peça (itens, golpes...) **não fica "meio implementado" em silêncio**: marque `pending="..."` na ability para aparecer no relatório de cobertura.
+6. **Não edite à mão** `docs/COVERAGE.md` nem `docs/MOVES_COVERAGE.md` (gerados pelos scripts).
+7. **Nunca** versionar credenciais (`firebase-credentials.json` está no `.gitignore`). Não peça nem imprima credenciais.
+8. Não apague `docs/legacy/` (material de consulta). Não reescreva o código antigo sem o dono pedir: a ordem é motor completo → ligar → só então IA.
+9. Mudança de organização (mover/renomear arquivos) = atualizar imports, `README.md`, este arquivo e os docs de parte **na mesma entrega**, e rodar `verify.py`.
+
+## Armadilhas conhecidas
+
+- **Nomes repetidos em dois lugares**: `engine/battle.py` x `battle/battle.py`, `engine/move.py` x `models/move.py`, `engine/pokemon.py` (`BattlePokemon`) x `models/pokemon.py` (`Pokemon`). São sistemas diferentes. Confira o caminho do import.
+- `engine/reflect.py` usa **import tardio** de `executor.use_move` para evitar import circular. Não mova esse import para o topo.
+- Os testes usam `tests/helpers.py` (`mk`, `battle`, `move`, `FixedRng`) para montar cenários determinísticos. Reaproveite em vez de criar novos helpers.
+- `main.py` imprime "ao menos 4 Pokémon" mas checa `< 2` (inconsistência antiga, só texto).
+- `run1.log` na raiz é um log antigo de execução, não faz parte do código.
+- O catálogo vem do Showdown e contém entradas que não existem na Gen 9 (Past, CAP, Z/Max...). `catalog.is_current()` filtra isso.
+
+## Como começar um chat novo
+
+1. O dono envia o projeto (`PokemonIAVGC.zip`). **Liste** o conteúdo com `unzip -l` antes de extrair; extraia em `/home/claude`.
+2. Rode `python scripts/verify.py` e anote o estado (testes, avisos).
+3. Pergunte (ou deduza da mensagem) em qual parte vai trabalhar e leia só o doc dela.
+4. Faça a mudança, rode `verify.py` de novo, e entregue **apenas os arquivos novos/alterados** com os mesmos caminhos relativos, dizendo o que mudou e o que foi verificado.
+5. Se a parte tinha doc, atualize a seção "Estado" do doc de parte quando algo relevante mudar.
+
+## Fluxo de entrega (a cada desenvolvimento)
+
+Combinado com o dono: **a cada desenvolvimento, atualizar os READMEs/docs e subir para o GitHub com um commit.**
+
+1. Fazer a mudança e rodar `python scripts/verify.py` (precisa terminar com `OK`).
+2. Atualizar o que mudou: `README.md`, o doc da parte em `docs/partes/` (seção "Estado e pendências"), `docs/ENGINE.md` se mudou evento/primitiva, e este arquivo se mudou regra ou estrutura. Os relatórios `docs/COVERAGE.md` e `docs/MOVES_COVERAGE.md` já são regenerados pelo `verify.py`.
+3. Entregar só os arquivos novos/alterados e dar ao dono os comandos de commit. O Claude **não** faz push (sem credenciais do GitHub); quem roda é o dono, no WSL:
+
+```bash
+cd ~/PokemonIAVGC
+git status
+git add -A
+git commit -m "tipo(parte): o que mudou"
+git push
+```
+
+Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`, por exemplo `feat(abilities): implementa Unburden e Pickup`, `fix(golpes): corrige Knock Off`, `docs(partes): atualiza estado de abilities`, `refactor(engine): divide special_moves por tema`. Um desenvolvimento = um commit.
+
+## Roteiro (fases)
+
+1. Núcleo + abilities + catálogo/cobertura — feito.
+2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
+3. Itens (Choice, Leftovers, Life Orb, bagas, Focus Sash...) e abilities que dependem deles — a fazer.
+4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
+5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

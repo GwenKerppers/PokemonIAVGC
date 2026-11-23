@@ -1,0 +1,38 @@
+# Parte 2 — Núcleo do motor
+
+## O que é
+O estado da batalha, o despacho de eventos e as primitivas (`boost`, `heal`, `damage`, `set_status`...). Todo efeito (ability, condição, volátil) é um conjunto de ganchos `on_<evento>` que o núcleo chama via `battle.run_event(...)`.
+
+## Arquivos
+| Arquivo | Papel |
+|---|---|
+| `engine/battle.py` | `Battle`, `Side`, `EventCtx`, `EVENT_MODES`, `run_event`, todas as primitivas |
+| `engine/pokemon.py` | `BattlePokemon` (stats finais, `boosts`, `status`, `volatiles`, `ability_state`, histórico do turno) |
+| `engine/modifiers.py` | `modify` e `chain`: aritmética em 4096avos, igual aos jogos |
+| `engine/damage.py` | `calc_damage` (ordem do Showdown) |
+| `engine/typechart.py` | tabela de tipos Gen 9 **estática** (não usa Firestore) |
+| `engine/registry.py` | `to_id`, `AbilityBase`, `@ability`, `ABILITIES` |
+| `engine/move.py` | dataclass `Move` (formato Showdown), `Move.from_showdown` |
+
+## Como funciona
+- `EVENT_MODES` classifica cada evento: **chain** (handlers chamam `ctx.chain_modify(n, d)`), **relay** (retornam novo valor, ou `False` para bloquear) ou **void** (só executam).
+- O prefixo do método define quem recebe: `on_X`, `on_attacker_X`, `on_defender_X`, `on_attacker_ally_X`, `on_defender_ally_X`, `on_foe_X`, `on_ally_X`, `on_any_X` (tabela completa em `docs/ENGINE.md`).
+- `run_event` percorre três fases: abilities, condições do Pokémon (voláteis/status) e campo/lado. `CONDITIONS_FIRST = {"try_hit"}` faz Protect e guardas valerem **antes** das absorções de ability.
+- `battle.weather()` devolve o clima **efetivo**: Cloud Nine/Air Lock (`suppresses_weather`) o anulam; `battle.field_weather` é o clima bruto.
+- RNG é injetável (`Battle(..., rng=...)`), o que permite testes determinísticos (`FixedRng`).
+
+## Regras
+- Novo evento: registre em `EVENT_MODES` **e** documente em `docs/ENGINE.md`.
+- Nunca multiplique modificadores por float direto; use `modify`/`chain`.
+- Mudar a ordem das fases ou de `CONDITIONS_FIRST` afeta o jogo inteiro: rode **todos** os testes.
+- O núcleo não pode importar `models/`, `battle/`, `data/`, `ai/` (checado por `verify.py`).
+
+## Verificar
+```bash
+python -m unittest tests.test_core tests.test_moves
+python scripts/verify.py
+```
+`test_core` cobre tipos e aritmética; `test_moves` cobre dano e alvos.
+
+## Estado e pendências
+Núcleo e dano completos. O que depende de **itens** (Choice, Life Orb, bagas...) ainda não existe; veja as pendências `(itens)` em `docs/COVERAGE.md`.
