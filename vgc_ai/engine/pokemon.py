@@ -7,10 +7,12 @@ BOOSTS = STATS + ("accuracy", "evasion")
 
 class BattlePokemon:
     def __init__(self, name, types, stats, *, level=50, ability="", item="",
-                 moves=None, gender="N", species=None, weight=100):
+                 moves=None, gender="N", species=None, weight=100, base_stats=None):
         self.name = name
         self.species = species or name
         self.weight = weight                  # em hectogramas
+        self.base_stats = dict(base_stats or {})   # stats base da espécie (Beat Up usa o Atk)
+        self.pending_carry = None             # o que Baton Pass/Shed Tail passam ao reserva
         self.types = [t.capitalize() for t in types]
         self.stats = dict(stats)              # hp, atk, def, spa, spd, spe (finais)
         self.max_hp = self.stats["hp"]

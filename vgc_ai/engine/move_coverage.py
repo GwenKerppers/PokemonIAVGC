@@ -23,7 +23,8 @@ DESCRIPTIVE_KEYS = {
 }
 
 # condições resolvidas pelo próprio núcleo (sem objeto em CONDITIONS)
-CORE_CONDITIONS = {"tailwind", "safeguard", "gravity", "trickroom", "fairylock", "echoedvoice"}
+CORE_CONDITIONS = {"tailwind", "safeguard", "gravity", "trickroom", "fairylock", "echoedvoice",
+                   "magicroom"}   # Magic Room: o motor de itens deve consultar pseudo_weather
 
 # golpes que dependem de regra própria mesmo quando os dados não mostram (lista manual;
 # o catálogo JSON não traz as funções do Showdown)
@@ -31,7 +32,7 @@ SPECIAL_BY_ID = {
     "fakeout", "firstimpression", "suckerpunch", "thunderclap", "knockoff", "trick", "switcheroo",
     "substitute", "bellydrum", "rest", "sleeptalk", "snore", "metronome", "mefirst", "copycat",
     "mirrormove", "transform", "haze", "clearsmog", "acupressure", "psychup", "topsyturvy",
-    "reflecttype", "roost", "painsplit", "endeavor", "superfang", "naturesmadness", "ruination",
+    "reflecttype", "painsplit", "endeavor", "superfang", "naturesmadness", "ruination",
     "counter", "mirrorcoat", "metalburst", "bide", "focuspunch", "beakblast", "shelltrap",
     "electroball", "gyroball", "lowkick", "grassknot", "heavyslam", "heatcrash", "hex", "venoshock",
     "brine", "facade", "acrobatics", "weatherball", "terrainpulse", "judgment", "hiddenpower",
@@ -39,16 +40,15 @@ SPECIAL_BY_ID = {
     "dragonenergy", "storedpower", "powertrip", "punishment", "round", "payback", "revenge",
     "avalanche", "assurance", "retaliate", "fusionbolt", "fusionflare", "triplekick", "tripleaxel",
     "populationbomb", "beatup",
-    "synthesis", "moonlight", "morningsun", "shoreup", "shedtail", "batonpass", "teleport",
-    "chillyreception", "healingwish", "lunardance", "finalgambit", "struggle", "pursuit",
-    "futuresight", "doomdesire", "wish", "perishsong", "destinybond", "grudge", "spite",
-    "imprison", "snatch", "magiccoat", "followme", "ragepowder", "helpinghand", "allyswitch",
+    "synthesis", "moonlight", "morningsun", "shoreup", "shedtail", "healingwish", "lunardance", "finalgambit", "struggle", "pursuit",
+    "futuresight", "doomdesire", "wish", "perishsong", "grudge", "spite",
+    "snatch", "magiccoat", "allyswitch",
     "afteryou", "quash", "instruct", "growth", "geomancy", "solarbeam", "solarblade", "skullbash",
     "razorwind", "skyattack", "meteorbeam", "fly", "dig", "dive", "bounce", "phantomforce",
     "shadowforce", "skydrop", "freezeshock", "iceburn", "uproar", "sketch", "mimic", "tidyup",
     "rapidspin", "defog", "courtchange", "mortalspin", "magneticflux", "gearup", "aromatherapy",
-    "healbell", "refresh", "wonderroom", "magicroom", "guardswap", "powerswap", "heartswap",
-    "skillswap", "roleplay", "entrainment", "simplebeam", "worryseed", "gastroacid", "coreenforcer",
+    "healbell", "refresh", "guardswap", "powerswap", "heartswap",
+    "skillswap", "roleplay", "entrainment", "simplebeam", "worryseed", "coreenforcer",
     "soak", "forestscurse", "trickortreat", "burnup", "doubleshock", "terastarstorm", "terablast",
 }
 
@@ -89,7 +89,7 @@ def classify_moves(moves, conditions=None, specials=None):
         mid = to_id(name)
         has_handler = mid in specials
         reasons = []
-        for k in raw:
+        for k in raw if not has_handler else ():
             if k in SUPPORTED_KEYS or k in DESCRIPTIVE_KEYS:
                 continue
             if k == "basePowerCallback" and has_handler:

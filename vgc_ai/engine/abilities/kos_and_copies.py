@@ -176,3 +176,91 @@ class ToxicDebris(AbilityBase):
     def on_defender_damaging_hit(self, ctx):
         if ctx.move.category == "Physical":
             ctx.battle.add_side_condition(ctx.attacker.side, "toxicspikes", ctx.defender, max_layers=2)
+
+
+@ability("Magic Bounce", breakable=True)
+class MagicBounce(AbilityBase):
+    def on_defender_try_hit(self, ctx):
+        from vgc_ai.engine.reflect import reflect_status
+        if reflect_status(ctx.battle, ctx.defender, ctx.attacker, ctx.move):
+            return False
+
+
+@ability("Cursed Body")
+class CursedBody(AbilityBase):
+    def on_defender_damaging_hit(self, ctx):
+        b, atk, me, m = ctx.battle, ctx.attacker, ctx.defender, ctx.move
+        if atk.fainted or "disable" in atk.volatiles or m.id == "struggle" or m.flags.get("futuremove"):
+            return
+        if b.chance(3, 10):
+            b.add_volatile(atk, "disable", source=me, effect=m.id)
+
+
+@ability("Dancer")
+class Dancer(AbilityBase):
+    def on_any_after_move(self, ctx):
+        holder, m = ctx.holder, ctx.move
+        if holder is ctx.attacker or holder.fainted or m.is_external or not m.flags.get("dance"):
+            return
+        from vgc_ai.engine.executor import use_move
+        copy = m.copy()
+        copy.is_external = True
+        use_move(ctx.battle, holder, copy, None, deduct_pp=False)
+
+
+@ability("Mycelium Might")
+class MyceliumMight(AbilityBase):
+    def on_fractional_priority(self, ctx):
+        if ctx.move.category == "Status":
+            return ctx.relay - 0.1
+
+    def on_modify_move(self, ctx):
+        if ctx.move.category == "Status":
+            ctx.move.ignore_ability = True
+
+
+@ability("Disguise", breakable=True, suppressible=False)
+class Disguise(AbilityBase):
+    """O disfarce de Mimikyu absorve o primeiro golpe (depois perde 1/8 do HP)."""
+
+    def on_damage(self, ctx):
+        p = ctx.subject
+        if ctx.effect_type != "move" or not p.species.startswith("Mimikyu") \
+                or p.ability_state.get("busted"):
+            return
+        p.ability_state["busted"] = True
+        p.species = "Mimikyu-Busted"
+        ctx.battle.log(f"O disfarce de {p.name} foi desfeito!")
+        ctx.battle.direct_damage(p, p.max_hp // 8)
+        return False
+
+
+@ability("Ice Face", breakable=True, suppressible=False)
+class IceFace(AbilityBase):
+    """A cabeça de gelo de Eiscue absorve um golpe físico; volta na neve."""
+
+    def on_damage(self, ctx):
+        p, m = ctx.subject, ctx.move
+        if ctx.effect_type != "move" or m is None or m.category != "Physical":
+            return
+        if p.species != "Eiscue" or p.ability_state.get("busted"):
+            return
+        p.ability_state["busted"] = True
+        p.species = "Eiscue-Noice"
+        ctx.battle.log(f"A cabeça de gelo de {p.name} quebrou!")
+        return False
+
+    def on_any_field_change(self, ctx):
+        p = ctx.holder
+        if p.species == "Eiscue-Noice" and ctx.battle.weather() in ("snow", "hail"):
+            p.species = "Eiscue"
+            p.ability_state["busted"] = False
+            ctx.battle.log(f"{p.name} recuperou a cabeça de gelo.")
+
+
+@ability("Hunger Switch")
+class HungerSwitch(AbilityBase):
+    def on_residual(self, ctx):
+        p = ctx.subject
+        if p.species.startswith("Morpeko") and not p.fainted:
+            p.species = "Morpeko" if p.species == "Morpeko-Hangry" else "Morpeko-Hangry"

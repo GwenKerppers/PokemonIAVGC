@@ -6,6 +6,11 @@ from vgc_ai.engine.executor import run_move
 from vgc_ai.engine.special_moves import SPECIAL_MOVES
 
 
+# voláteis que o Baton Pass passa ao reserva
+BATON_VOLATILES = {"focusenergy", "dragoncheer", "aquaring", "ingrain", "lockon", "substitute",
+                   "magnetrise", "powertrick", "healblock", "gastroacid"}
+
+
 @dataclass
 class Action:
     kind: str                       # "move" | "switch"
@@ -108,7 +113,13 @@ def _after_move_switches(battle, p, res, choose):
     if res.self_switch and not p.fainted:
         repl = choose(battle, p)
         if repl is not None:
-            battle.switch_out(p, replacement=repl)
+            carry = None
+            if res.self_switch == "copyvolatile":
+                carry = {"boosts": dict(p.boosts),
+                         "volatiles": {v: dict(s) for v, s in p.volatiles.items() if v in BATON_VOLATILES}}
+            elif p.pending_carry is not None:
+                carry, p.pending_carry = p.pending_carry, None
+            battle.switch_out(p, replacement=repl, carry=carry)
     for t in res.force_switch:
         if t.fainted or not battle.can_drag_out(t):
             continue

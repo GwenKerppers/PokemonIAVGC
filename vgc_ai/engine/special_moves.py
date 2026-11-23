@@ -742,3 +742,364 @@ class PsychUp(MoveHandler):
     def on_hit(self, battle, attacker, target, move):
         attacker.boosts = dict(target.boosts)
         return True
+
+
+# ============================================================ golpes de dois turnos
+@special_move("Solar Beam", "Solar Blade", "Sky Attack", "Razor Wind", "Freeze Shock", "Ice Burn",
+              "Geomancy", "Skull Bash", "Meteor Beam", "Electro Shot", "Fly", "Bounce", "Dig", "Dive",
+              "Phantom Force", "Shadow Force")
+class ChargeMove(MoveHandler):
+    """A mecânica (carga no 1º turno, ataque no 2º) está em executor.CHARGE_MOVES."""
+
+
+@special_move("Lock-On")
+class LockOnMove(MoveHandler):
+    skip_generic = True
+
+    def on_hit(self, battle, attacker, target, move):
+        attacker.volatiles["lockon"] = {"target": target, "source": attacker, "turns": 2}
+        return True
+
+
+# ================================================================ condições de posição
+@special_move("Wish")
+class Wish(MoveHandler):
+    skip_generic = True
+
+    def on_hit(self, battle, attacker, target, move):
+        side = attacker.side
+        slot = side.active.index(attacker)
+
+        def heal(b, s, sl, st):
+            p = s.active[sl]
+            if p is not None and not p.fainted:
+                b.heal(p, st["hp"], effect="wish")
+        return battle.add_slot_condition(side, slot, "wish",
+                                         {"turns": 2, "hp": attacker.max_hp // 2, "on_end": heal})
+
+
+def _healing_wish(cid):
+    class _H(MoveHandler):
+        skip_generic = True
+
+        def on_try(self, battle, attacker, move, targets):
+            return bool(battle.available_switches(attacker.side))
+
+        def on_hit(self, battle, attacker, target, move):
+            slot = attacker.side.active.index(attacker)
+            return battle.add_slot_condition(attacker.side, slot, cid, {"turns": None})
+
+        def on_success(self, battle, attacker, move, res):
+            if not attacker.fainted:
+                battle.faint(attacker)
+    return _H
+
+
+special_move("Healing Wish")(_healing_wish("healingwish"))
+special_move("Lunar Dance")(_healing_wish("lunardance"))
+
+
+@special_move("Revival Blessing")
+class RevivalBlessing(MoveHandler):
+    skip_generic = True
+
+    def on_try(self, battle, attacker, move, targets):
+        return any(q.fainted for q in attacker.side.team)
+
+    def on_hit(self, battle, attacker, target, move):
+        q = next(q for q in attacker.side.team if q.fainted)
+        q.fainted = False
+        q.hp = max(1, q.max_hp // 2)
+        q.status, q.status_state = None, {}
+        battle.log(f"{q.name} foi revivido!")
+        return True
+
+
+def _future_move():
+    class _F(MoveHandler):
+        def deferred(self, battle, attacker, move, targets):
+            target = targets[0] if targets else None
+            if target is None:
+                return False
+            stored = move.copy()
+            stored.flags = {"futuremove": 1}
+            stored.is_external = True
+
+            def hit(b, side, slot, st):
+                from vgc_ai.engine.executor import _hit_target   # import tardio: evita ciclo
+                t = side.active[slot]
+                if t is not None and not t.fainted:
+                    _hit_target(b, st["source"], t, st["move"], False, None)
+            slot = target.side.active.index(target)
+            return battle.add_slot_condition(target.side, slot, "futuremove",
+                                             {"turns": 3, "on_end": hit, "source": attacker,
+                                              "move": stored})
+    return _F
+
+
+special_move("Future Sight", "Doom Desire")(_future_move())
+
+
+# ============================================================== golpes que chamam golpes
+BANNED_COPY = {
+    "assist", "belch", "bestow", "celebrate", "chatter", "circlethrow", "copycat", "counter",
+    "covet", "destinybond", "detect", "dragontail", "endure", "feint", "focuspunch", "followme",
+    "helpinghand", "holdhands", "kingsshield", "matblock", "mefirst", "metronome", "mimic",
+    "mirrorcoat", "mirrormove", "naturepower", "protect", "ragepowder", "roar", "sketch",
+    "sleeptalk", "snatch", "spikyshield", "spotlight", "struggle", "switcheroo", "thief",
+    "transform", "trick", "whirlwind", "banefulbunker", "obstruct", "silktrap", "burningbulwark",
+}
+BANNED_SLEEP_TALK = {
+    "assist", "belch", "bide", "bounce", "copycat", "dig", "dive", "fly", "focuspunch", "mefirst",
+    "metronome", "mirrormove", "naturepower", "phantomforce", "shadowforce", "skullbash", "skydrop",
+    "sleeptalk", "solarbeam", "solarblade", "razorwind", "skyattack", "freezeshock", "iceburn",
+    "meteorbeam", "geomancy", "electroshot", "uproar", "beakblast", "shelltrap", "chatter",
+}
+BANNED_INSTRUCT = {"instruct", "focuspunch", "beakblast", "shelltrap", "struggle", "transform",
+                   "mimic", "sketch", "bide", "kingsshield", "sleeptalk"}
+
+
+def _as_called(move):
+    c = move.copy()
+    c.is_external = True
+    return c
+
+
+@special_move("Metronome")
+class Metronome(MoveHandler):
+    def calls_move(self, battle, attacker, move):
+        pool = sorted((m for m in battle.catalog_moves.values()
+                       if not m.no_metronome and m.id != "metronome"), key=lambda m: m.id)
+        return _as_called(battle.rng.choice(pool)) if pool else None
+
+
+@special_move("Copycat")
+class Copycat(MoveHandler):
+    def calls_move(self, battle, attacker, move):
+        last = battle.last_move_used
+        if not last or last in BANNED_COPY:
+            return None
+        m = battle.catalog_moves.get(last)
+        if m is None:
+            for p in battle.active_pokemon():
+                m = next((x for x in p.moves if x.id == last), None)
+                if m:
+                    break
+        return _as_called(m) if m else None
+
+
+def _asleep(battle, p):
+    ab = battle.ability_of(p)
+    return p.status == "slp" or bool(ab and ab.id == "comatose")
+
+
+@special_move("Sleep Talk")
+class SleepTalk(MoveHandler):
+    def on_try(self, battle, attacker, move, targets):
+        return _asleep(battle, attacker)
+
+    def calls_move(self, battle, attacker, move):
+        pool = [m for m in attacker.moves if m.id not in BANNED_SLEEP_TALK and not m.no_sleep_talk]
+        return _as_called(battle.rng.choice(pool)) if pool else None
+
+
+@special_move("Snore")
+class Snore(MoveHandler):
+    def on_try(self, battle, attacker, move, targets):
+        return _asleep(battle, attacker)
+
+
+@special_move("Instruct")
+class Instruct(MoveHandler):
+    def on_hit(self, battle, attacker, target, move):
+        m = next((x for x in target.moves if x.id == target.last_move), None)
+        if m is None or m.id in BANNED_INSTRUCT or target.pp.get(m.id, m.pp) <= 0:
+            return False
+        from vgc_ai.engine.executor import use_move
+        use_move(battle, target, _as_called(m), None, deduct_pp=True)
+        return True
+
+
+# ==================================================================== trocas e posições
+@special_move("Shed Tail")
+class ShedTail(MoveHandler):
+    skip_generic = True
+
+    def on_try(self, battle, attacker, move, targets):
+        return (attacker.hp * 2 > attacker.max_hp and "substitute" not in attacker.volatiles
+                and bool(battle.available_switches(attacker.side)))
+
+    def on_hit(self, battle, attacker, target, move):
+        cost = attacker.max_hp // 2
+        battle.direct_damage(attacker, cost)
+        attacker.pending_carry = {"volatiles": {"substitute": {"hp": cost, "source": None, "turns": None}}}
+        return True
+
+
+@special_move("Court Change")
+class CourtChange(MoveHandler):
+    IDS = ("spikes", "toxicspikes", "stealthrock", "stickyweb", "reflect", "lightscreen",
+           "auroraveil", "tailwind", "mist", "safeguard", "luckychant")
+
+    def on_hit_field(self, battle, attacker, move):
+        mine = attacker.side
+        other = next(s for s in battle.sides if s is not mine)
+        moved = False
+        for cid in self.IDS:
+            a, b = mine.conditions.pop(cid, None), other.conditions.pop(cid, None)
+            if a:
+                other.conditions[cid] = a
+                moved = True
+            if b:
+                mine.conditions[cid] = b
+                moved = True
+        return moved
+
+
+@special_move("Ally Switch")
+class AllySwitch(MoveHandler):
+    skip_generic = True
+
+    def on_try(self, battle, attacker, move, targets):
+        return bool(battle.allies(attacker))
+
+    def on_hit(self, battle, attacker, target, move):
+        ally = battle.allies(attacker)[0]
+        act = attacker.side.active
+        i, j = act.index(attacker), act.index(ally)
+        act[i], act[j] = act[j], act[i]
+        battle.log(f"{attacker.name} trocou de lugar com {ally.name}.")
+        return True
+
+
+# ======================================================== Stockpile, Power Trick, Curse...
+def _release_stockpile(battle, p):
+    st = p.volatiles.pop("stockpile", None)
+    if st:
+        battle.boost(p, {"def": -st["def"], "spd": -st["spd"]}, p, "stockpile")
+
+
+@special_move("Stockpile")
+class Stockpile(MoveHandler):
+    skip_generic = True
+
+    def on_try(self, battle, attacker, move, targets):
+        return attacker.volatiles.get("stockpile", {}).get("layers", 0) < 3
+
+    def on_hit(self, battle, attacker, target, move):
+        st = attacker.volatiles.setdefault("stockpile", {"layers": 0, "def": 0, "spd": 0,
+                                                         "turns": None, "source": attacker})
+        st["layers"] += 1
+        applied = battle.boost(attacker, {"def": 1, "spd": 1}, attacker, "stockpile")
+        st["def"] += applied.get("def", 0)
+        st["spd"] += applied.get("spd", 0)
+        return True
+
+
+@special_move("Spit Up")
+class SpitUp(MoveHandler):
+    def on_try(self, battle, attacker, move, targets):
+        return attacker.volatiles.get("stockpile", {}).get("layers", 0) > 0
+
+    def base_power(self, battle, attacker, target, move):
+        return 100 * attacker.volatiles.get("stockpile", {}).get("layers", 0)
+
+    def on_success(self, battle, attacker, move, res):
+        _release_stockpile(battle, attacker)
+
+
+@special_move("Swallow")
+class Swallow(MoveHandler):
+    skip_generic = True
+
+    def on_try(self, battle, attacker, move, targets):
+        return attacker.volatiles.get("stockpile", {}).get("layers", 0) > 0
+
+    def on_hit(self, battle, attacker, target, move):
+        layers = attacker.volatiles["stockpile"]["layers"]
+        frac = {1: 0.25, 2: 0.5, 3: 1.0}[layers]
+        battle.heal(attacker, modify(attacker.max_hp, frac), effect="swallow")
+        _release_stockpile(battle, attacker)
+        return True
+
+
+@special_move("Power Trick")
+class PowerTrick(MoveHandler):
+    skip_generic = True
+
+    def on_hit(self, battle, attacker, target, move):
+        if "powertrick" in attacker.volatiles:
+            del attacker.volatiles["powertrick"]
+        else:
+            attacker.volatiles["powertrick"] = {"turns": None, "source": attacker}
+        return True
+
+
+@special_move("Curse")
+class CurseMove(MoveHandler):
+    skip_generic = True
+
+    def on_modify_move(self, battle, attacker, move):
+        if not attacker.has_type("Ghost"):
+            move.target = "self"
+
+    def on_hit(self, battle, attacker, target, move):
+        if attacker.has_type("Ghost"):
+            if "curse" in target.volatiles:
+                return False
+            battle.direct_damage(attacker, attacker.max_hp // 2)
+            target.volatiles["curse"] = {"source": attacker, "turns": None}
+            return True
+        return bool(battle.boost(attacker, {"atk": 1, "def": 1, "spe": -1}, attacker, "curse"))
+
+
+@special_move("Throat Chop")
+class ThroatChopMove(MoveHandler):
+    def on_hit(self, battle, attacker, target, move):
+        battle.add_volatile(target, "throatchop", source=attacker, effect=move.id, move=move)
+
+
+@special_move("Perish Song")
+class PerishSongMove(MoveHandler):
+    def on_hit_field(self, battle, attacker, move):
+        added = False
+        for p in battle.active_pokemon():
+            ab = battle.ability_of(p)
+            if ab and ab.id == "soundproof":
+                continue
+            added |= battle.add_volatile(p, "perishsong", source=attacker, effect=move.id)
+        return added
+
+
+@special_move("Sparkling Aria")
+class SparklingAria(MoveHandler):
+    def on_hit(self, battle, attacker, target, move):
+        if target.status == "brn":
+            battle.cure_status(target, move.id)
+
+
+@special_move("Beat Up")
+class BeatUp(MoveHandler):
+    @staticmethod
+    def _eligible(attacker):
+        return [q for q in attacker.side.team if q is attacker or (not q.fainted and not q.status)]
+
+    def on_modify_move(self, battle, attacker, move):
+        move.multihit = max(1, len(self._eligible(attacker)))
+
+    def base_power(self, battle, attacker, target, move):
+        el = self._eligible(attacker)
+        p = el[min(getattr(move, "hit_number", 1) - 1, len(el) - 1)]
+        return 5 + p.base_stats.get("atk", p.stats["atk"] // 2) // 10
+
+
+@special_move("Water Shuriken")
+class WaterShuriken(MoveHandler):
+    def base_power(self, battle, attacker, target, move):
+        return move.base_power
+
+
+@special_move("Aura Wheel")
+class AuraWheel(MoveHandler):
+    def on_modify_move(self, battle, attacker, move):
+        move.type = "Dark" if attacker.species.endswith("Hangry") else "Electric"

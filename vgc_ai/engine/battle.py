@@ -74,6 +74,7 @@ class Side:
         self.name = name
         self.team = team
         self.conditions = {}
+        self.slot_conditions = {}            # (slot, id) -> estado (Wish, Future Sight...)
         self.active = team[:active_count]
         for p in team:
             p.side = self
@@ -98,6 +99,7 @@ class Battle:
         self.turn_queue = []                 # fila de ações do turno em andamento
         self.turn_index = 0
         self.last_move_used = None
+        self.catalog_moves = {}              # id -> Move (Metronome, Copycat); preencha com catalog.load_moves()
 
     # ---------------------------------------------------------------- utilidades
     def log(self, msg):
@@ -261,7 +263,12 @@ class Battle:
     # --------------------------------------------------------------------- stats
     def get_stat(self, p, stat, *, attacker=None, defender=None, move=None,
                  modified=True, boosted=True, boost_filter=None):
-        value = p.stats[stat]
+        raw_stat = stat
+        if "powertrick" in p.volatiles and stat in ("atk", "def"):
+            raw_stat = "def" if stat == "atk" else "atk"
+        if "wonderroom" in self.pseudo_weather and stat in ("def", "spd"):
+            raw_stat = "spd" if stat == "def" else "def"
+        value = p.stats[raw_stat]
         if boosted:
             boosts = dict(p.boosts)
             if modified:
@@ -356,6 +363,8 @@ class Battle:
             if delta and t == "Flying" and m > 1 and not status_move:
                 m = 1.0
             total *= m
+        if move_type == "Fire" and total > 0 and "tarshot" in defender.volatiles:
+            total *= 2
         return total
 
     def makes_contact(self, move, attacker, defender=None):
@@ -432,9 +441,12 @@ class Battle:
         old = side.active[slot]
         if old is not None and not old.fainted:
             raise ValueError("o Pokémon do slot ainda está em campo")
+        if replacement.side is None:
+            replacement.side = side
         side.active[slot] = replacement
         replacement.active_turns = 0
         replacement.move_actions = 0
+        self._enter_slot(replacement)
         self.run_event("switch_in", subject=replacement, only=replacement)
 
     def get_fractional_priority(self, attacker, move):
@@ -550,12 +562,12 @@ class Battle:
         self.log(f"{target.name} recuperou {actual} HP ({effect}).")
         return actual
 
-    def damage(self, target, amount, source=None, effect="", effect_type="other"):
+    def damage(self, target, amount, source=None, effect="", effect_type="other", move=None):
         if target.fainted:
             return 0
         amount = max(1, int(amount))
         res = self.run_event("damage", subject=target, source=source, effect=effect,
-                             effect_type=effect_type, relay=amount)
+                             effect_type=effect_type, move=move, relay=amount)
         if res is False:
             return 0
         amount = max(1, int(res))
@@ -723,8 +735,36 @@ class Battle:
         for p in sorted(self.active_pokemon(), key=lambda q: -q.stats["spe"]):
             self.run_event("switch_in", subject=p, only=p)
 
-    def switch_out(self, p, replacement=None):
-        """Tira p de campo (e coloca `replacement` no lugar, se houver)."""
+    def add_slot_condition(self, side, slot, cid, state):
+        """Condição presa a uma posição (Wish, Future Sight, Healing Wish...)."""
+        if (slot, cid) in side.slot_conditions:
+            return False
+        side.slot_conditions[(slot, cid)] = state
+        return True
+
+    def _enter_slot(self, p):
+        """Efeitos de posição ao entrar: Healing Wish e Lunar Dance."""
+        side = p.side
+        if side is None or p not in side.active:
+            return
+        slot = side.active.index(p)
+        for cid in ("healingwish", "lunardance"):
+            st = side.slot_conditions.get((slot, cid))
+            needs_pp = cid == "lunardance" and any(
+                p.pp.get(m.id, m.pp) < m.pp for m in p.moves)
+            if st and (p.hp < p.max_hp or p.status or needs_pp):
+                p.hp = p.max_hp
+                self.cure_status(p, cid)
+                if cid == "lunardance":
+                    p.pp = {m.id: m.pp for m in p.moves}
+                del side.slot_conditions[(slot, cid)]
+                self.log(f"{p.name} foi restaurado ({cid}).")
+
+    def switch_out(self, p, replacement=None, carry=None):
+        """Tira p de campo (e coloca `replacement` no lugar, se houver).
+
+        `carry`: {"boosts": {...}, "volatiles": {...}} passado ao reserva (Baton Pass).
+        """
         self.run_event("switch_out", subject=p)
         self.run_event("end", subject=p)
         p.volatiles = {}
@@ -736,8 +776,15 @@ class Battle:
         if p in active:
             idx = active.index(p)
             if replacement is not None:
+                if replacement.side is None:
+                    replacement.side = p.side
                 active[idx] = replacement
                 replacement.active_turns = 0
+                replacement.move_actions = 0
+                if carry:
+                    replacement.boosts = dict(carry.get("boosts", replacement.boosts))
+                    replacement.volatiles.update(carry.get("volatiles", {}))
+                self._enter_slot(replacement)
                 self.run_event("switch_in", subject=replacement, only=replacement)
             else:
                 active[idx] = None
@@ -788,6 +835,16 @@ class Battle:
                     st["turns"] -= 1
                     if st["turns"] <= 0:
                         self.remove_side_condition(side, cid)
+        for side in self.sides:
+            for key, st in list(side.slot_conditions.items()):
+                if st.get("turns") is None:
+                    continue
+                st["turns"] -= 1
+                if st["turns"] <= 0:
+                    del side.slot_conditions[key]
+                    fn = st.get("on_end")
+                    if fn is not None:
+                        fn(self, side, key[0], st)
         for p in self.active_pokemon():
             for vid, st in list(p.volatiles.items()):
                 if st.get("turns") is None:

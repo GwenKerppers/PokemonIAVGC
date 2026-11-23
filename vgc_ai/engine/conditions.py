@@ -15,7 +15,7 @@ DURATIONS = {"fairylock": 2, "wideguard": 1, "quickguard": 1, "matblock": 1, "cr
 MAX_LAYERS = {"spikes": 3, "toxicspikes": 2}
 
 # duração padrão (em turnos) dos voláteis de 1 turno; os demais definem em `start`
-VOLATILE_TURNS = {"followme": 1, "ragepowder": 1, "helpinghand": 1, "focuspunch": 1, "beakblast": 1,
+VOLATILE_TURNS = {"magiccoat": 1, "followme": 1, "ragepowder": 1, "helpinghand": 1, "focuspunch": 1, "beakblast": 1,
                   "shelltrap": 1, "roost": 1, "magnetrise": 5, "healblock": 5, "lockon": 2,
                   "protect": 1, "kingsshield": 1, "spikyshield": 1, "banefulbunker": 1,
                   "obstruct": 1, "silktrap": 1, "burningbulwark": 1, "endure": 1, "flinch": 1,

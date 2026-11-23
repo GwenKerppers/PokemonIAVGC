@@ -334,8 +334,10 @@ class HealBlock(ConditionBase):
 
 @condition("Lock-On")
 class LockOn(ConditionBase):
-    def on_defender_accuracy(self, ctx):
-        if ctx.attacker is ctx.cond_state.get("source"):
+    """Fica em quem usou Lock-On: o próximo golpe contra `target` nunca erra."""
+
+    def on_attacker_accuracy(self, ctx):
+        if ctx.defender is ctx.cond_state.get("target"):
             return True
 
 
@@ -394,5 +396,103 @@ class ShellTrapState(ConditionBase):
 
 # sem efeito próprio: a regra está em outro lugar (Battle.is_grounded, ability_of, golpes)
 for _name in ("Gastro Acid", "Magnet Rise", "Smack Down", "No Retreat", "Roost", "Defense Curl",
-              "Fury Cutter", "Rollout", "Two Turn Move"):
+              "Fury Cutter", "Rollout", "Two Turn Move", "Power Trick", "Tar Shot", "Sparkling Aria",
+              "Stockpile"):
     condition(_name)(type(_name.replace(" ", ""), (ConditionBase,), {}))
+
+
+# ------------------------------------------------------ semi-invulnerabilidade (dois turnos)
+def _semi_invulnerable(name, hits_through, doubled):
+    @condition(name)
+    class _Invulnerable(ConditionBase):
+        def on_defender_try_hit(self, ctx):
+            a, d, m, b = ctx.attacker, ctx.defender, ctx.move, ctx.battle
+            if a is d or m.id in hits_through:
+                return
+            aab = b.ability_of(a)
+            if aab and aab.id == "noguard":
+                return
+            if a.volatiles.get("lockon", {}).get("target") is d:
+                return
+            b.log(f"{d.name} está fora de alcance de {m.name}.")
+            return False
+
+        def on_defender_modify_damage(self, ctx):
+            if ctx.move.id in doubled:
+                ctx.chain_modify(2)
+    return _Invulnerable
+
+
+_AIR = ("gust", "twister", "thunder", "skyuppercut", "hurricane", "smackdown", "thousandarrows")
+_semi_invulnerable("Fly", _AIR, ("gust", "twister"))
+_semi_invulnerable("Bounce", _AIR, ("gust", "twister"))
+_semi_invulnerable("Dig", ("earthquake", "magnitude", "fissure"), ("earthquake", "magnitude"))
+_semi_invulnerable("Dive", ("surf", "whirlpool"), ("surf", "whirlpool"))
+_semi_invulnerable("Phantom Force", (), ())
+_semi_invulnerable("Shadow Force", (), ())
+
+
+# ------------------------------------------------------------------- mais voláteis
+@condition("Perish Song")
+class PerishSong(ConditionBase):
+    def start(self, battle, target, source, state, effect):
+        state["turns"] = 4
+        return True
+
+    def end(self, battle, pokemon, state):
+        if not pokemon.fainted:
+            battle.log(f"{pokemon.name} foi derrubado pelo Perish Song!")
+            battle.faint(pokemon)
+
+
+@condition("Glaive Rush")
+class GlaiveRush(ConditionBase):
+    def on_defender_accuracy(self, ctx):
+        return True
+
+    def on_defender_modify_damage(self, ctx):
+        ctx.chain_modify(2)
+
+    def on_before_move(self, ctx):
+        ctx.subject.volatiles.pop("glaiverush", None)
+
+
+@condition("Syrup Bomb")
+class SyrupBomb(ConditionBase):
+    def start(self, battle, target, source, state, effect):
+        state["turns"] = 3
+        return True
+
+    def on_residual(self, ctx):
+        ctx.battle.boost(ctx.subject, {"spe": -1}, source=ctx.cond_state.get("source"), effect="syrupbomb")
+
+
+@condition("Throat Chop")
+class ThroatChop(ConditionBase):
+    def start(self, battle, target, source, state, effect):
+        state["turns"] = 2
+        return True
+
+    def on_before_move(self, ctx):
+        if ctx.move is not None and ctx.move.flags.get("sound"):
+            ctx.battle.log(f"{ctx.subject.name} não pode usar golpes de som (Throat Chop).")
+            return False
+
+    def on_disable_move(self, ctx):
+        if ctx.move is not None and ctx.move.flags.get("sound"):
+            return False
+
+
+@condition("Curse")
+class CurseVolatile(ConditionBase):
+    def on_residual(self, ctx):
+        p = ctx.subject
+        ctx.battle.damage(p, p.max_hp // 4, effect="curse", effect_type="other")
+
+
+@condition("Magic Coat")
+class MagicCoat(ConditionBase):
+    def on_defender_try_hit(self, ctx):
+        from vgc_ai.engine.reflect import reflect_status
+        if reflect_status(ctx.battle, ctx.defender, ctx.attacker, ctx.move):
+            return False

@@ -5,9 +5,9 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 ## Abilities
 
 - Catálogo (Gen 9): **273**
-- Completas: **232**
+- Completas: **239**
 - Implementadas, com parte dependente de outra peça: **7**
-- Faltando: **34**
+- Faltando: **27**
 
 ## Golpes
 
@@ -29,9 +29,6 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Cheek Pouch**
 - **Commander**
 - **Cud Chew**
-- **Cursed Body**
-- **Dancer**
-- **Disguise**
 - **Embody Aspect (Cornerstone)**
 - **Embody Aspect (Hearthflame)**
 - **Embody Aspect (Teal)**
@@ -39,14 +36,10 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Gluttony**
 - **Gulp Missile**
 - **Harvest**
-- **Hunger Switch**
-- **Ice Face**
 - **Illusion**
 - **Imposter**
 - **Klutz**
-- **Magic Bounce**
 - **Magician**
-- **Mycelium Might**
 - **Opportunist**
 - **Pickpocket**
 - **Pickup**

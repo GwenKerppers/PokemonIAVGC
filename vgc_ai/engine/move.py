@@ -57,6 +57,10 @@ class Move:
     mind_blown_recoil: bool = False
     chloroblast_recoil: bool = False
     struggle_recoil: bool = False
+    no_metronome: bool = False
+    no_sleep_talk: bool = False
+    has_bounced: bool = False            # já foi refletido por Magic Bounce/Magic Coat
+    is_external: bool = False            # chamado por outro golpe/ability (não aciona Dancer)
     has_crash_damage: bool = False
     # marcas de execução (preenchidas pelas abilities durante o golpe)
     type_changer_boosted: Optional[str] = None
@@ -132,5 +136,7 @@ class Move:
             mind_blown_recoil=bool(d.get("mindBlownRecoil", False)),
             chloroblast_recoil=bool(d.get("chloroblastRecoil", False)),
             struggle_recoil=bool(d.get("struggleRecoil", False)),
+            no_metronome=bool(d.get("noMetronome", False)),
+            no_sleep_talk=bool(d.get("noSleepTalk", False)),
             has_crash_damage=bool(d.get("hasCrashDamage", False)),
         )

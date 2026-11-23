@@ -108,11 +108,25 @@ U-turn/Volt Switch e Roar/Dragon Tail trocam durante o turno. No fim: `end_of_tu
 e `TurnResult.winner` dá o vencedor. O histórico (`attacked_by`, `hurt_this_turn`,
 `moved_this_turn`, `turn_moves`, `will_move`) alimenta Counter, Sucker Punch, Avalanche, Analytic...
 
+## Dois turnos, posições e golpes que chamam golpes
+
+- **Dois turnos** (`executor.CHARGE_MOVES`): no 1º turno o golpe só carrega (volátil `twoturnmove`,
+  mais um volátil de semi-invulnerabilidade em Fly/Dig/Dive/Bounce/Phantom Force/Shadow Force); no 2º
+  ataca sem gastar PP. Se o Pokémon não conseguir agir, a carga é cancelada. Solar Beam/Solar Blade
+  pulam a carga no sol e Electro Shot na chuva; Skull Bash, Meteor Beam e Electro Shot dão o bônus.
+- **Condições de posição** (`side.slot_conditions[(slot, id)]`): Wish, Healing Wish, Lunar Dance e
+  Future Sight/Doom Desire. Têm `turns` e um `on_end`; Healing Wish e Lunar Dance valem ao entrar.
+- **Golpes que chamam golpes** (hook `calls_move`): Metronome, Copycat, Sleep Talk. Metronome e Copycat
+  precisam de `battle.catalog_moves = catalog.load_moves()`.
+- **Trocas com carga**: Baton Pass copia estágios e os voláteis de `turn.BATON_VOLATILES`; Shed Tail
+  passa um substituto (`pokemon.pending_carry`).
+- Magic Coat e Magic Bounce refletem golpes com a flag `reflectable` (`reflect.py`).
+
 ## Fases
 
 1. Núcleo + abilities + catálogo/cobertura. **Feito.**
 2. Golpes: cálculo de dano, executor genérico guiado pelos dados e condições de lado. **Feito.**
    Falta: registro de golpes com regra própria (veja `docs/MOVES_COVERAGE.md`).
-3. Golpes de dois turnos (Fly, Dig, Solar Beam...), condições de slot (Wish, Healing Wish, Future Sight) e itens.
+3. **Itens** (Choice, Leftovers, Life Orb, bagas, Focus Sash...) e as abilities que dependem deles.
 4. **(em andamento)** Turno completo feito; falta ligar ao `main.py` e substituir o `battle/` antigo.
 5. IA (estado, recompensa e treino).

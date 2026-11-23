@@ -12,6 +12,39 @@ from vgc_ai.engine.registry import to_id
 from vgc_ai.engine.special_moves import SPECIAL_MOVES
 
 FIELD_TARGETS = ("allySide", "foeSide", "all", "allyTeam", "foeTeam")
+
+# golpes de dois turnos: carga no 1º turno, ataque no 2º
+#   invuln: volátil de semi-invulnerabilidade; skip: climas que pulam a carga; boost: ganho na carga
+CHARGE_MOVES = {
+    "solarbeam": {"skip": ("sunnyday", "desolateland")},
+    "solarblade": {"skip": ("sunnyday", "desolateland")},
+    "skyattack": {}, "razorwind": {}, "freezeshock": {}, "iceburn": {}, "geomancy": {},
+    "skullbash": {"boost": {"def": 1}},
+    "meteorbeam": {"boost": {"spa": 1}},
+    "electroshot": {"skip": ("raindance", "primordialsea"), "boost": {"spa": 1}},
+    "fly": {"invuln": "fly"}, "bounce": {"invuln": "bounce"}, "dig": {"invuln": "dig"},
+    "dive": {"invuln": "dive"}, "phantomforce": {"invuln": "phantomforce"},
+    "shadowforce": {"invuln": "shadowforce"},
+}
+INVULNERABLE = ("fly", "bounce", "dig", "dive", "phantomforce", "shadowforce")
+
+
+def _skip_charge(battle, charge):
+    return bool(charge.get("skip")) and battle.weather() in charge["skip"]
+
+
+def _start_charge(battle, attacker, move, charge, targets):
+    attacker.volatiles["twoturnmove"] = {"move": move.id, "turns": None, "source": attacker,
+                                         "target": targets[0] if targets else None}
+    if charge.get("invuln"):
+        attacker.volatiles[charge["invuln"]] = {"turns": None, "source": attacker}
+    battle.log(f"{attacker.name} começou a carregar {move.name}.")
+
+
+def _cancel_charge(attacker):
+    attacker.volatiles.pop("twoturnmove", None)
+    for v in INVULNERABLE:
+        attacker.volatiles.pop(v, None)
 CRIT_DENOM = {1: 24, 2: 8, 3: 2}
 
 
@@ -102,6 +135,7 @@ def run_move(battle, attacker, move, chosen_target=None):
     """Tenta agir: confere sono, paralisia, confusão, flinch, Taunt... e então usa o golpe."""
     attacker.move_actions += 1
     if not battle.before_move(attacker, move):
+        _cancel_charge(attacker)
         res = MoveResult(move, attacker)
         battle.run_event("after_move", subject=attacker, attacker=attacker, move=move)
         return _fail(res, "before_move")
@@ -160,14 +194,41 @@ def _use_move(battle, attacker, move, handler, chosen_target, deduct_pp):
             or (w == "primordialsea" and move.type == "Fire")):
         return _fail(res, "weather")
 
+    charge = CHARGE_MOVES.get(move.id)
+    stored = attacker.volatiles.get("twoturnmove")
+    second_turn = bool(charge and stored and stored.get("move") == move.id)
+    if second_turn and chosen_target is None:
+        chosen_target = stored.get("target")
     targets = [t for t in resolve_targets(battle, attacker, move, chosen_target) if not t.fainted]
-    if deduct_pp:
+    if deduct_pp and not second_turn:
         _deduct_pp(battle, attacker, move, targets)
     attacker.last_move = move.id
     if handler is not None and not handler.on_try(battle, attacker, move, targets):
+        _cancel_charge(attacker)
         return _fail(res, "on_try")
     if move.stalling_move and not _stall_ok(battle, attacker):
         return _fail(res, "stall")
+    if charge:
+        if second_turn:
+            _cancel_charge(attacker)
+        else:
+            if charge.get("boost"):                   # o ganho da carga vale mesmo se ela for pulada
+                battle.boost(attacker, charge["boost"], attacker, move.id)
+            if not _skip_charge(battle, charge):
+                _start_charge(battle, attacker, move, charge, targets)
+                return res                            # turno de carga: sem dano nem falha
+    if handler is not None and hasattr(handler, "deferred"):
+        ok = handler.deferred(battle, attacker, move, targets)
+        res.failed = not ok
+        return res
+    if handler is not None and hasattr(handler, "calls_move"):
+        called = handler.calls_move(battle, attacker, move)
+        if called is None:
+            return _fail(res, "calls_move")
+        inner = use_move(battle, attacker, called, chosen_target, deduct_pp=False)
+        res.hits, res.failed, res.reason = inner.hits, inner.failed, inner.reason
+        res.self_switch, res.force_switch = inner.self_switch, inner.force_switch
+        return res
     battle.run_event("prepare_hit", subject=attacker, attacker=attacker, move=move)
 
     any_success = False
@@ -195,7 +256,7 @@ def _use_move(battle, attacker, move, handler, chosen_target, deduct_pp):
     if any_success and move.self_boost:
         _apply_self(battle, attacker, move.self_boost, move)
     if any_success and move.self_switch:
-        res.self_switch = True
+        res.self_switch = move.self_switch if isinstance(move.self_switch, str) else True
     total = res.total_damage
     if move.recoil and total and not attacker.fainted:
         amount = max(1, _round_half_up(total * move.recoil[0] / move.recoil[1]))
@@ -291,7 +352,8 @@ def _hit_target(battle, attacker, target, move, spread, handler=None):
                 battle.heal(attacker, amount, source=target, effect="drain")
             continue
         hp_before = target.hp
-        actual = battle.damage(target, dmg, source=attacker, effect=move.id, effect_type="move")
+        actual = battle.damage(target, dmg, source=attacker, effect=move.id, effect_type="move",
+                               move=move)
         if not actual:
             break
         hr.hits += 1
@@ -411,6 +473,8 @@ def _apply_status_move(battle, attacker, target, move, handler=None):
     if move.heal:
         amount = modify(target.max_hp, move.heal[0], move.heal[1])
         ok |= bool(battle.heal(target, amount, source=attacker, effect=move.id))
+    if move.self_switch and battle.available_switches(attacker.side):
+        ok = True                                  # Baton Pass, Teleport: só falham sem reserva
     return ok
 
 
