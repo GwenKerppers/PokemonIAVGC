@@ -1,7 +1,7 @@
 # CLAUDE.md — guia para o Claude neste projeto
 
 Leia este arquivo inteiro antes de mexer em qualquer coisa. Depois leia **só** o doc da parte
-em que vai trabalhar (tabela abaixo). Este arquivo descreve o estado de **2026-11-23**; os números
+em que vai trabalhar (tabela abaixo). Este arquivo descreve o estado de **2026-11-24**; os números
 exatos de cobertura mudam, então confira sempre com os comandos da seção "Verificar".
 
 ## O projeto em 5 linhas
@@ -23,10 +23,11 @@ exatos de cobertura mudam, então confira sempre com os comandos da seção "Ver
 | Abilities (`engine/abilities/*`) | `docs/partes/03-abilities.md` |
 | Golpes: `executor`, `special_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
 | Condições de campo, voláteis, turno (`conditions`, `volatiles`, `turn`) | `docs/partes/05-condicoes-e-turno.md` |
+| Itens (`engine/items/*`, `item_of`, `use_item`, `eat_item`, `update`) | `docs/partes/08-itens.md` |
 | Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` |
 | Escrever/rodar testes | `docs/partes/07-testes.md` |
 | Referência técnica geral do motor | `docs/ENGINE.md` |
-| O que falta implementar | `docs/COVERAGE.md` (abilities) e `docs/MOVES_COVERAGE.md` (golpes) — **gerados, não editar** |
+| O que falta implementar | `docs/COVERAGE.md` (abilities), `docs/MOVES_COVERAGE.md` (golpes), `docs/ITEMS_COVERAGE.md` (itens) — **gerados, não editar** |
 
 ## Verificar (rode sempre, antes e depois de mexer)
 
@@ -35,20 +36,23 @@ python scripts/verify.py                       # tudo de uma vez (testes, isolam
 python -m unittest discover -s tests -t .      # só os testes
 python scripts/coverage_report.py              # regenera docs/COVERAGE.md
 python scripts/moves_report.py                 # regenera docs/MOVES_COVERAGE.md
+python scripts/items_report.py                 # regenera docs/ITEMS_COVERAGE.md
 ```
 
 `verify.py` deve terminar com `OK — nenhuma falha`. Avisos (⚠) são esperados hoje: abilities e golpes
-registrados que não aparecem no catálogo atual (provavelmente Mega/Primal/Past etc.; conferir caso a caso).
-O catálogo precisa existir (`data/catalog/`); se não existir, `python scripts/build_catalog.py` (precisa de internet).
+registrados que não aparecem no catálogo atual (provavelmente Mega/Primal/Past etc.; conferir caso a caso), e
+`items.json` ausente do catálogo. O catálogo precisa existir (`data/catalog/`); para refazê-lo ou trazer os itens:
+`python scripts/build_catalog.py` (precisa de internet).
 
 ## Regras de trabalho (invariantes do projeto)
 
 1. **O motor não importa o código antigo.** `vgc_ai/engine/**` nunca importa `vgc_ai.models/battle/data/ai`, nem `tensorflow`, `firebase_admin`, `pokebase`. O `verify.py` checa isso.
 2. **Fidelidade ao Pokémon Showdown** é a referência de comportamento (ordem de eventos, aritmética em 4096avos via `modifiers.modify/chain`, ordem do cálculo de dano). Em dúvida, siga o Showdown, não a intuição.
 3. **Toda ability, golpe, condição ou volátil novo vem com teste** em `tests/`, e `verify.py` precisa continuar OK.
-4. Abilities usam `@ability("Nome")` (`engine/registry.py`); golpes com regra própria usam `@special_move("Nome")` (`engine/special_moves.py`); condições usam `@condition(...)` (`engine/conditions.py`). Ids sempre via `to_id()`.
+4. Abilities usam `@ability("Nome")` e itens `@item("Nome")` (`engine/registry.py`); golpes com regra própria usam `@special_move("Nome")` (`engine/special_moves.py`); condições usam `@condition(...)` (`engine/conditions.py`). Ids sempre via `to_id()`.
+   **Item do Pokémon: use `battle.has_item(p, "id")` / `battle.item_of(p)`, nunca `p.item == ...`** (Klutz, Embargo e Magic Room).
 5. Algo que depende de outra peça (itens, golpes...) **não fica "meio implementado" em silêncio**: marque `pending="..."` na ability para aparecer no relatório de cobertura.
-6. **Não edite à mão** `docs/COVERAGE.md` nem `docs/MOVES_COVERAGE.md` (gerados pelos scripts).
+6. **Não edite à mão** `docs/COVERAGE.md`, `docs/MOVES_COVERAGE.md` nem `docs/ITEMS_COVERAGE.md` (gerados pelos scripts).
 7. **Nunca** versionar credenciais (`firebase-credentials.json` está no `.gitignore`). Não peça nem imprima credenciais.
 8. Não apague `docs/legacy/` (material de consulta). Não reescreva o código antigo sem o dono pedir: a ordem é motor completo → ligar → só então IA.
 9. Mudança de organização (mover/renomear arquivos) = atualizar imports, `README.md`, este arquivo e os docs de parte **na mesma entrega**, e rodar `verify.py`.
@@ -92,6 +96,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens (Choice, Leftovers, Life Orb, bagas, Focus Sash...) e abilities que dependem deles — a fazer.
+3. Itens: base e 105 itens feitos (`docs/partes/08-itens.md`); faltam o 2º lote de itens e os golpes/abilities que movem itens (Knock Off, Trick, Fling, Unburden, Pickup...).
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

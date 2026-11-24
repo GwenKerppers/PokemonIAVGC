@@ -234,7 +234,7 @@ class Brine(MoveHandler):
 @special_move("Acrobatics")
 class Acrobatics(MoveHandler):
     def base_power(self, battle, attacker, target, move):
-        return move.base_power * 2 if not attacker.item else move.base_power
+        return move.base_power * 2 if not attacker.item or battle.ignoring_item(attacker) else move.base_power
 
 
 @special_move("Low Kick", "Grass Knot")

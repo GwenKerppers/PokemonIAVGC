@@ -30,12 +30,12 @@ class TestCatalog(unittest.TestCase):
         catalog = {
             "intimidate": {"name": "Intimidate"},
             "levitate": {"name": "Levitate"},
-            "unnerve": {"name": "Unnerve"},       # implementada com pendência
+            "comatose": {"name": "Comatose"},     # implementada com pendência
             "fake": {"name": "Fake Ability", "shortDesc": "inexistente"},   # faltando
         }
         cov = ability_coverage(catalog)
         self.assertIn("Intimidate", cov["done"])
-        self.assertEqual([n for n, _ in cov["pending"]], ["Unnerve"])
+        self.assertEqual([n for n, _ in cov["pending"]], ["Comatose"])
         self.assertEqual([n for n, _ in cov["missing"]], ["Fake Ability"])
         md = render_markdown(cov, total_moves=900)
         self.assertIn("Faltando", md)

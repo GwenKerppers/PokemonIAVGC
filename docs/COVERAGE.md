@@ -5,9 +5,9 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 ## Abilities
 
 - Catálogo (Gen 9): **273**
-- Completas: **239**
-- Implementadas, com parte dependente de outra peça: **7**
-- Faltando: **27**
+- Completas: **245**
+- Implementadas, com parte dependente de outra peça: **2**
+- Faltando: **26**
 
 ## Golpes
 
@@ -15,13 +15,8 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 
 ### Com pendência
 
-- **As One (Glastrier)**: Unnerve: impedir berries dos oponentes (itens)
-- **As One (Spectrier)**: Unnerve: impedir berries dos oponentes (itens)
 - **Comatose**: Sleep Talk e Snore tratarem como dormindo (golpes)
 - **Multitype**: tipo do Arceus conforme a Plate (itens)
-- **Protosynthesis**: ativação pelo item Booster Energy (itens)
-- **Quark Drive**: ativação pelo item Booster Energy (itens)
-- **Unnerve**: impedir que oponentes usem berries (itens)
 
 ### Faltando
 
@@ -38,7 +33,6 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Harvest**
 - **Illusion**
 - **Imposter**
-- **Klutz**
 - **Magician**
 - **Opportunist**
 - **Pickpocket**

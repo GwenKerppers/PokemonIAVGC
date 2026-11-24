@@ -50,7 +50,7 @@ def calc_damage(battle, attacker, defender, move, *, crit=False, spread=False):
         base = modify(base, 3, 4)
 
     weather = battle.weather()
-    if weather and defender.item != "utilityumbrella":
+    if weather and not battle.has_item(defender, "utilityumbrella"):
         if weather in ("sunnyday", "desolateland"):
             if move.type == "Fire":
                 base = modify(base, 3, 2)

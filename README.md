@@ -12,13 +12,14 @@ PokemonIAVGC/
 ├── CLAUDE.md                   # guia para o Claude em chats novos (leia primeiro)
 ├── scripts/
 │   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura
+│   ├── coverage_report.py, moves_report.py, items_report.py   # geram os relatórios em docs/
 │   ├── seed_pokemon_types.py   # popula o Firestore com os tipos dos Pokémon
 │   └── check_gpu.py            # confere se o TensorFlow enxerga a GPU
 ├── tests/                      # testes automatizados do motor (veja docs/partes/07-testes.md)
 ├── docs/
 │   ├── ENGINE.md               # referência técnica do motor
 │   ├── partes/                 # um doc por parte do projeto, com como verificar
-│   ├── COVERAGE.md, MOVES_COVERAGE.md   # gerados por scripts, não editar
+│   ├── COVERAGE.md, MOVES_COVERAGE.md, ITEMS_COVERAGE.md   # gerados por scripts, não editar
 │   └── legacy/                 # material antigo, só para consulta
 ├── models_saved/               # modelos treinados (ignorado pelo git)
 └── vgc_ai/
@@ -43,8 +44,9 @@ PokemonIAVGC/
     └── engine/                 # NOVO motor de efeitos (veja docs/ENGINE.md)
         ├── battle.py           # estado, eventos e primitivas
         ├── abilities/          # abilities por tema
+        ├── items/              # itens por tema (Choice, berries, Life Orb...)
         ├── catalog.py          # leitura de data/catalog/*.json
-        └── coverage.py         # relatório do que está implementado
+        └── coverage.py, move_coverage.py, item_coverage.py   # relatórios do que está implementado
 ```
 
 ## Como executar

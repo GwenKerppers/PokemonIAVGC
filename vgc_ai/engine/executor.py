@@ -178,7 +178,9 @@ def use_move(battle, attacker, move, chosen_target=None, deduct_pp=True):
     elif not res.failed and handler is not None and hasattr(handler, "on_success"):
         handler.on_success(battle, attacker, move, res)
     if not attacker.fainted or res.hits:
-        battle.run_event("after_move", subject=attacker, attacker=attacker, move=move)
+        battle.run_event("after_move", subject=attacker, attacker=attacker, move=move,
+                         damage=res.total_damage, hits=res.hits)
+    battle.update_all()
     return res
 
 

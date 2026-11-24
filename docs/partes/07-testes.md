@@ -10,6 +10,7 @@ Testes automatizados (`unittest`, sem dependências extras) do motor novo. Rodam
 | `test_core.py` | tabela de tipos e aritmética de modificadores |
 | `test_catalog.py` | leitura do catálogo, `is_current`, cobertura de abilities |
 | `test_abilities.py`, `test_abilities2.py` | abilities (dois arquivos, em duas levas de implementação) |
+| `test_items.py` | itens, acesso a itens (Klutz/Embargo/Magic Room), Choice lock, berries, Booster Energy, cobertura de itens |
 | `test_moves.py` | dano, alvos, executor genérico |
 | `test_special_moves.py` | golpes com regra própria |
 | `test_volatiles.py` | voláteis, status, "pode agir?" |
@@ -29,7 +30,7 @@ def test_volt_absorb(self):
     use_move(b, atacante, move("Thunderbolt", "Electric", "Special", 90), chosen_target=alvo)
     self.assertGreater(alvo.hp, 50)
 ```
-- `FixedRng(0)`: todo sorteio "dá certo". `FixedRng(roll=15)` fixa a rolagem de dano. Valor grande faz sorteios falharem.
+- `FixedRng(0)`: todo sorteio "dá certo" (inclusive crítico e efeitos secundários; para evitar crítico use `FixedRng(99, roll=0)`). `FixedRng(roll=15)` fixa a rolagem de dano. Valor grande faz sorteios falharem.
 - Monte o cenário **mínimo** e verifique um efeito por teste.
 - Teste de ability/golpe vai no arquivo do tema; não crie `test_xxx3.py` sem necessidade.
 
@@ -39,7 +40,8 @@ python -m unittest discover -s tests -t .      # tudo
 python -m unittest tests.test_turn -v          # um arquivo
 python scripts/verify.py
 ```
-Em 2026-11-23: 315 testes, todos passando (abilities 116, moves 49, volatiles 41, turn 40, charge_slots 30, special_moves 19, core 15, catalog 5).
+Em 2026-11-24: 372 testes, todos passando (abilities 116, items 57, moves 49, volatiles 41, turn 40, charge_slots 30, special_moves 19, core 15, catalog 5).
+Nos testes de dano use atacante de tipo diferente do golpe (ex.: `types=("Water",)` com golpe Normal) para não somar STAB; `mk()` usa Normal por padrão.
 
 ## Estado e pendências
 Não há testes do código antigo (parte 6) nem de integração com o `main.py`. Se alguém quiser medir cobertura de linhas, usar `coverage run -m unittest discover -s tests -t .` (precisa instalar `coverage`).

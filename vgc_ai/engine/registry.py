@@ -24,6 +24,7 @@ class AbilityBase:
     # Descreve o que depende de peças que ainda serão ligadas (cálculo de dano,
     # movimentos, itens). O relatório de cobertura lista essas pendências.
     pending = ""
+    ignores_item = False               # Klutz: o portador não usa o próprio item
 
 
 ABILITIES = {}
@@ -38,5 +39,37 @@ def ability(name, **attrs):
         for k, v in attrs.items():
             setattr(cls, k, v)
         ABILITIES[cls.id] = cls()
+        return cls
+    return deco
+
+
+class ItemBase:
+    """Item segurado. Tem os mesmos ganchos `on_<evento>` das abilities.
+
+    `ctx.holder` é o Pokémon que segura o item. Consumíveis são gastos com
+    `battle.use_item(p)` (executa `on_use(battle, p)` antes de remover) e berries
+    com `battle.eat_item(p)` (executa `on_eat(battle, p)`).
+    """
+    id = ""
+    name = ""
+    is_berry = False
+    is_choice = False
+    ignore_klutz = False      # Iron Ball, Macho Brace: funcionam mesmo com Klutz
+    fling_power = 0           # usado pelo Fling (golpe ainda pendente)
+    pending = ""              # o que ainda depende de outra peça
+
+
+ITEMS = {}
+
+
+def item(name, **attrs):
+    def deco(cls):
+        cls.id = to_id(name)
+        cls.name = name
+        if cls.id in ITEMS:
+            raise ValueError(f"Item registrado duas vezes: {name}")
+        for k, v in attrs.items():
+            setattr(cls, k, v)
+        ITEMS[cls.id] = cls()
         return cls
     return deco

@@ -37,9 +37,10 @@ Depois rode `python -m unittest discover -s tests -t .` e `python scripts/covera
   `try_hit`, `set_status`, `try_add_volatile`, `change_boost`, `try_boost`, `modify_boost`,
   `damage`, `immunity`, `modify_move`, `modify_type`, `modify_priority`, `modify_weather_duration`,
   `try_heal`, `modify_stab`, `critical_hit`, `modify_crit_ratio`, `trap_pokemon`, `drag_out`,
-  `modify_weight`, `modify_secondaries`
+  `modify_weight`, `modify_secondaries`, `try_eat_item`, `modify_terrain_duration`, `modify_side_duration`,
+  `fractional_priority`
 - **void**: `switch_in`, `switch_out`, `prepare_hit`, `end`, `faint`, `faint_by`, `field_change`, `residual`,
-  `weather`, `damaging_hit`, `after_boost`, `after_set_status`
+  `weather`, `damaging_hit`, `after_boost`, `after_set_status`, `after_move`, `update`, `eat_item`, `use_item`
 
 ## Flags de classe (lidas pelo motor)
 
@@ -55,6 +56,9 @@ Tudo que tem `pending` aparece no relatório de cobertura, para nada ficar
 `get_stat`, `get_accuracy`, `get_priority`, `is_grounded`, `type_effectiveness`,
 `check_move_immunity`, `prepare_move`, `switch_out`, `end_of_turn`, `can_switch`, `can_drag_out`,
 `get_weight`, `get_crit_ratio`, `can_crit`, `get_stab`, `add_side_condition`, `faint`.
+
+Itens: `item_of`, `has_item`, `ignoring_item`, `use_item`, `eat_item`, `take_item`, `set_item`, `update`,
+`update_all` (detalhes em `docs/partes/08-itens.md`).
 
 ## Executar um golpe
 
@@ -127,6 +131,8 @@ e `TurnResult.winner` dá o vencedor. O histórico (`attacked_by`, `hurt_this_tu
 1. Núcleo + abilities + catálogo/cobertura. **Feito.**
 2. Golpes: cálculo de dano, executor genérico guiado pelos dados e condições de lado. **Feito.**
    Falta: registro de golpes com regra própria (veja `docs/MOVES_COVERAGE.md`).
-3. **Itens** (Choice, Leftovers, Life Orb, bagas, Focus Sash...) e as abilities que dependem deles.
+3. **(em andamento)** Itens: base pronta (registro, `update`, berries, Choice, Unnerve, Booster Energy) e 105 itens.
+   Faltam golpes e abilities que movem itens (Knock Off, Trick, Fling, Unburden, Pickup...) e o 2º lote de itens
+   (`docs/partes/08-itens.md`).
 4. **(em andamento)** Turno completo feito; falta ligar ao `main.py` e substituir o `battle/` antigo.
 5. IA (estado, recompensa e treino).

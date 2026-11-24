@@ -35,7 +35,9 @@ python scripts/verify.py              # item 5 lista abilities registradas fora 
 ```
 
 ## Estado e pendências
-Números atuais: sempre em `docs/COVERAGE.md` (em 2026-11-23: 273 no catálogo, 239 completas, 7 com pendência, 27 faltando).
-Faltando (lista completa no relatório): Battle Bond, Cheek Pouch, Commander, Cud Chew, Embody Aspect (4), Gluttony, Gulp Missile, Harvest, Illusion, Imposter, Klutz, Magician, Opportunist, Pickpocket, Pickup, Ripen, Shields Down, Sticky Hold, Symbiosis, Tera Shell, Tera Shift, Teraform Zero, Unburden, Zero to Hero.
-Com pendência por itens: As One (2), Multitype, Protosynthesis, Quark Drive, Unnerve; por golpes: Comatose.
+Números atuais: sempre em `docs/COVERAGE.md` (em 2026-11-24: 273 no catálogo, 245 completas, 2 com pendência, 26 faltando).
+Faltando (lista completa no relatório): Battle Bond, Cheek Pouch, Commander, Cud Chew, Embody Aspect (4), Gluttony, Gulp Missile, Harvest, Illusion, Imposter, Magician, Opportunist, Pickpocket, Pickup, Ripen, Shields Down, Sticky Hold, Symbiosis, Tera Shell, Tera Shift, Teraform Zero, Unburden, Zero to Hero.
+Várias dessas agora só dependem de golpes de item ou do `item_of`/`take_item` (Unburden, Pickup, Pickpocket, Magician, Sticky Hold, Symbiosis, Harvest, Cud Chew, Ripen, Gluttony, Cheek Pouch): ver `docs/partes/08-itens.md`.
+Com pendência: Multitype (tipo do Arceus conforme a Plate, fica no montador de times) e Comatose (golpes Sleep Talk/Snore).
+Feitas com a fase de itens: Klutz, Unnerve e As One (bloqueiam berries), Protosynthesis e Quark Drive (Booster Energy).
 Em aberto: 17 abilities registradas que não aparecem no catálogo atual (Aerilate, Desolate Land, Mummy, Normalize...). Decidir com o dono se ficam (formas fora do Gen 9 atual) ou se o nome está errado.

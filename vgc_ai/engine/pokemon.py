@@ -20,6 +20,8 @@ class BattlePokemon:
         self.level = level
         self.ability = to_id(ability)
         self.item = to_id(item)
+        self.item_state = {}                  # estado do item (zerado ao perder/gastar)
+        self.last_item = ""                   # último item gasto (Recycle, Harvest...)
         self.moves = list(moves or [])
         self.gender = gender
         self.boosts = {b: 0 for b in BOOSTS}

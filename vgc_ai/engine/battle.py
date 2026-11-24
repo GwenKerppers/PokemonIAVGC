@@ -8,10 +8,11 @@ import random
 
 from vgc_ai.engine import typechart
 from vgc_ai.engine import volatiles  # noqa: F401  (registra os voláteis)
+from vgc_ai.engine import items  # noqa: F401  (registra os itens)
 from vgc_ai.engine.conditions import CONDITIONS, DURATIONS, MAX_LAYERS, VOLATILE_TURNS
 from vgc_ai.engine.modifiers import chain, modify
 from vgc_ai.engine.pokemon import BOOSTS
-from vgc_ai.engine.registry import ABILITIES
+from vgc_ai.engine.registry import ABILITIES, ITEMS
 
 # chain: handlers chamam ctx.chain_modify; relay: handlers podem retornar um novo
 # valor (ou False para bloquear); void: só executam.
@@ -28,6 +29,8 @@ EVENT_MODES = {
     "switch_out": "void", "prepare_hit": "void", "side_condition_start": "void",
     "try_move": "relay", "redirect_target": "relay", "before_move": "relay", "disable_move": "relay",
     "after_move": "void", "flinch": "void", "fractional_priority": "relay", "faint": "void", "faint_by": "void", "field_change": "void",
+    "update": "void", "eat_item": "void", "use_item": "void", "try_eat_item": "relay",
+    "modify_terrain_duration": "relay", "modify_side_duration": "relay",
     "base_power": "chain", "modify_damage": "chain", "accuracy": "chain",
     "modify_atk": "chain", "modify_def": "chain", "modify_spa": "chain",
     "modify_spd": "chain", "modify_spe": "chain",
@@ -91,6 +94,7 @@ class Battle:
         self.terrain = ""
         self.terrain_turns = None
         self.pseudo_weather = {}
+        self._item_lock = set()              # ids de Pokémon usando item agora (evita reentrada)
         self.turn = 0
         self.move_ignores_ability = None     # atacante cujo golpe ignora abilities (Photon Geyser...)
         self.turn_moves = []                 # ids dos golpes usados neste turno (em ordem)
@@ -130,17 +134,22 @@ class Battle:
         return self.field_weather
 
     # ------------------------------------------------------------------ abilities
+    def _gas_suppressed(self, p):
+        """Anulada por Gastro Acid ou Neutralizing Gas (Ability Shield protege)."""
+        if p.item == "abilityshield":
+            return False
+        if "gastroacid" in p.volatiles:
+            return True
+        return any(q is not p and q.ability == "neutralizinggas" and "gastroacid" not in q.volatiles
+                   for q in self.active_pokemon())
+
     def ability_of(self, p, attacker=None):
         """Objeto da ability ativa de p (ou None se anulada/ausente)."""
         ab = ABILITIES.get(p.ability)
         if not ab:
             return None
-        if ab.suppressible:
-            if "gastroacid" in p.volatiles:
-                return None
-            for q in self.active_pokemon():
-                if q is not p and q.ability == "neutralizinggas" and "gastroacid" not in q.volatiles:
-                    return None
+        if ab.suppressible and self._gas_suppressed(p):
+            return None
         if attacker is not None and attacker is not p and ab.breakable:
             aab = ABILITIES.get(attacker.ability)
             if aab and aab.ignores_target_abilities and not attacker.fainted:
@@ -148,6 +157,87 @@ class Battle:
         if ab.breakable and self.move_ignores_ability not in (None, p):
             return None
         return ab
+
+    # ---------------------------------------------------------------------- itens
+    def ignoring_item(self, p):
+        """True se o item de p não funciona (Embargo, Magic Room, Klutz)."""
+        if "embargo" in p.volatiles or "magicroom" in self.pseudo_weather:
+            return True
+        ab = ABILITIES.get(p.ability)
+        if ab and ab.ignores_item and not (ab.suppressible and self._gas_suppressed(p)):
+            it = ITEMS.get(p.item)
+            return not (it and it.ignore_klutz)
+        return False
+
+    def item_of(self, p):
+        """Objeto do item ativo de p (ou None se sem item, desconhecido ou ignorado)."""
+        it = ITEMS.get(p.item) if p.item else None
+        if it is None or self.ignoring_item(p):
+            return None
+        return it
+
+    def has_item(self, p, *ids):
+        """True se p segura (e pode usar) um destes itens."""
+        return bool(p.item) and p.item in ids and not self.ignoring_item(p)
+
+    def take_item(self, p):
+        """Tira o item de p sem gastá-lo (Knock Off, Trick). Devolve o id tirado ou ''."""
+        taken, p.item, p.item_state = p.item, "", {}
+        if taken:
+            self.log(f"{p.name} perdeu {taken}.")
+        return taken
+
+    def set_item(self, p, item_id):
+        p.item, p.item_state = item_id, {}
+
+    def use_item(self, p):
+        """Gasta o item de p (Focus Sash, Weakness Policy...). Devolve o id gasto ou ''."""
+        it = self.item_of(p)
+        if it is None:
+            return ""
+        used = p.item
+        self.log(f"{p.name} usou {it.name}.")
+        self._item_lock.add(id(p))
+        try:
+            fn = getattr(it, "on_use", None)
+            if fn is not None:
+                fn(self, p)
+            p.last_item, p.item, p.item_state = used, "", {}
+        finally:
+            self._item_lock.discard(id(p))
+        self.run_event("use_item", subject=p, effect=used)
+        return used
+
+    def eat_item(self, p, *, force=False):
+        """p come a berry que segura. False se não há berry ou Unnerve impede."""
+        it = self.item_of(p)
+        if it is None or not it.is_berry:
+            return False
+        if not force and self.run_event("try_eat_item", subject=p, relay=True) is False:
+            return False
+        used = p.item
+        self.log(f"{p.name} comeu {it.name}.")
+        self._item_lock.add(id(p))
+        try:
+            fn = getattr(it, "on_eat", None)
+            if fn is not None:
+                fn(self, p)
+            p.last_item, p.item, p.item_state = used, "", {}
+        finally:
+            self._item_lock.discard(id(p))
+        self.run_event("eat_item", subject=p, effect=used)
+        self.run_event("use_item", subject=p, effect=used)
+        return True
+
+    def update(self, p):
+        """Reavalia gatilhos de estado (berries de HP, Lum, White Herb...) de p."""
+        if p is None or p.fainted or id(p) in self._item_lock:
+            return
+        self.run_event("update", subject=p, only=p)
+
+    def update_all(self):
+        for p in sorted(self.active_pokemon(), key=lambda q: -q.stats["spe"]):
+            self.update(p)
 
     # ------------------------------------------------------------------- eventos
     def _roles(self, p, ctx, event):
@@ -212,6 +302,20 @@ class Battle:
                         return True
             return False
 
+        def item_phase():
+            for p in holders:
+                it = self.item_of(p)
+                if it is None:
+                    continue
+                for name in self._roles(p, ctx, event):
+                    fn = getattr(it, name, None)
+                    if fn is None:
+                        continue
+                    ctx.holder = p
+                    if handle(fn(ctx)):
+                        return True
+            return False
+
         def pokemon_phase():
             """Status e voláteis de cada Pokémon."""
             for p in holders:
@@ -247,8 +351,8 @@ class Battle:
             return False
 
         # Protect e guardas de lado valem antes das absorções das abilities
-        phases = ([pokemon_phase, field_phase, ability_phase] if event in CONDITIONS_FIRST
-                  else [ability_phase, pokemon_phase, field_phase])
+        phases = ([pokemon_phase, field_phase, ability_phase, item_phase] if event in CONDITIONS_FIRST
+                  else [ability_phase, item_phase, pokemon_phase, field_phase])
         for phase in phases:
             if phase():
                 return False
@@ -329,14 +433,14 @@ class Battle:
             return True
         if "ingrain" in p.volatiles or "smackdown" in p.volatiles:
             return True
-        if p.item == "ironball":
+        if self.has_item(p, "ironball"):
             return True
         if p.has_type("Flying") and "roost" not in p.volatiles:
             return False
         ab = self.ability_of(p, attacker=attacker)
         if ab and ab.id == "levitate":
             return False
-        if p.item == "airballoon" or "magnetrise" in p.volatiles or "telekinesis" in p.volatiles:
+        if self.has_item(p, "airballoon") or "magnetrise" in p.volatiles or "telekinesis" in p.volatiles:
             return False
         return True
 
@@ -373,7 +477,7 @@ class Battle:
         ab = self.ability_of(attacker)
         if ab and ab.id == "longreach":
             return False
-        if attacker.item == "protectivepads":
+        if self.has_item(attacker, "protectivepads"):
             return False
         return True
 
@@ -397,7 +501,7 @@ class Battle:
 
     def can_switch(self, p):
         """False se p está preso (Arena Trap, Shadow Tag, Magnet Pull, volátil trapped)."""
-        if p.has_type("Ghost") or p.item == "shedshell":
+        if p.has_type("Ghost") or self.has_item(p, "shedshell"):
             return True
         if any(v in p.volatiles for v in ("trapped", "partiallytrapped", "ingrain", "noretreat")):
             return False
@@ -448,6 +552,7 @@ class Battle:
         replacement.move_actions = 0
         self._enter_slot(replacement)
         self.run_event("switch_in", subject=replacement, only=replacement)
+        self.update(replacement)
 
     def get_fractional_priority(self, attacker, move):
         """Ajuste fino de prioridade (Quick Draw +0.1, Stall -0.1...)."""
@@ -480,6 +585,8 @@ class Battle:
         cur = side.conditions.get(cond)
         if cur is None:
             turns = duration if duration is not None else DURATIONS.get(cond)
+            if turns is not None and source is not None:
+                turns = self.run_event("modify_side_duration", subject=source, effect=cond, relay=turns)
             side.conditions[cond] = {"layers": 1, "turns": turns}
             self.log(f"{side.name}: {cond} começou.")
             self.run_event("side_condition_start", effect=cond, source=source, side=side)
@@ -716,6 +823,9 @@ class Battle:
     def set_terrain(self, terrain, source=None, effect="", duration=5):
         if self.terrain == terrain:
             return False
+        if source is not None:
+            duration = self.run_event("modify_terrain_duration", subject=source,
+                                      effect=terrain, relay=duration)
         self.terrain = terrain
         self.terrain_turns = duration
         self.log(f"Terreno: {terrain} ({effect}).")
@@ -734,6 +844,7 @@ class Battle:
         """Dispara as entradas em campo (ordem de velocidade)."""
         for p in sorted(self.active_pokemon(), key=lambda q: -q.stats["spe"]):
             self.run_event("switch_in", subject=p, only=p)
+        self.update_all()
 
     def add_slot_condition(self, side, slot, cid, state):
         """Condição presa a uma posição (Wish, Future Sight, Healing Wish...)."""
@@ -786,6 +897,7 @@ class Battle:
                     replacement.volatiles.update(carry.get("volatiles", {}))
                 self._enter_slot(replacement)
                 self.run_event("switch_in", subject=replacement, only=replacement)
+                self.update(replacement)
             else:
                 active[idx] = None
 
@@ -829,6 +941,7 @@ class Battle:
                 stage = p.status_state.get("stage", 1)
                 self.damage(p, p.max_hp * stage // 16, effect="tox", effect_type="status")
                 p.status_state["stage"] = min(stage + 1, 15)
+        self.update_all()
         for side in self.sides:
             for cid, st in list(side.conditions.items()):
                 if st.get("turns") is not None:

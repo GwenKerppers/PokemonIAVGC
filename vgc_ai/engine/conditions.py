@@ -90,7 +90,7 @@ class LuckyChant(ConditionBase):
 
 
 def _hazard_immune(b, p):
-    return p.item == "heavydutyboots"
+    return b.has_item(p, "heavydutyboots")
 
 
 @condition("Stealth Rock")

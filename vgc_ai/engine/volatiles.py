@@ -277,7 +277,7 @@ def _redirector(name, powder=False):
                 return
             if powder:
                 ab = ctx.battle.ability_of(atk)
-                if atk.has_type("Grass") or atk.item == "safetygoggles" or (ab and ab.id == "overcoat"):
+                if atk.has_type("Grass") or ctx.battle.has_item(atk, "safetygoggles") or (ab and ab.id == "overcoat"):
                     return
             return holder
     return _Redirect

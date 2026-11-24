@@ -34,10 +34,11 @@ class SoulHeart(AbilityBase):
 def _as_one(name, stat):
     @ability(name)
     class _AsOne(AbilityBase):
-        pending = "Unnerve: impedir berries dos oponentes (itens)"
-
         def on_switch_in(self, ctx):
             ctx.battle.log(f"{ctx.holder.name} está com duas abilities ({self.name}).")
+
+        def on_foe_try_eat_item(self, ctx):
+            return False      # Unnerve embutido
 
         def on_attacker_faint_by(self, ctx):
             ctx.battle.boost(ctx.attacker, {stat: 1}, ctx.attacker, self.id)

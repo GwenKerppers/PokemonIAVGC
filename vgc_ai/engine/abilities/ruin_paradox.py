@@ -31,26 +31,46 @@ _STATS = ("atk", "def", "spa", "spd", "spe")
 
 
 def _paradox(name, active):
-    """Aumenta o maior stat enquanto o clima/terreno certo está ativo."""
-    @ability(name, pending="ativação pelo item Booster Energy (itens)")
+    """Aumenta o maior stat enquanto o clima/terreno certo está ativo ou por Booster Energy.
+
+    Por clima/terreno, o bônus acaba quando o campo acaba. Por Booster Energy, dura até o
+    Pokémon sair de campo. O item só é gasto se o campo não já estiver ativando a ability.
+    """
+    @ability(name)
     class _Paradox(AbilityBase):
-        def _refresh(self, ctx):
+        def _activate(self, p, b, booster):
+            best = "atk"
+            for s in _STATS:
+                if b.get_stat(p, s, modified=False) > b.get_stat(p, best, modified=False):
+                    best = s
+            p.ability_state["paradox"] = best
+            p.ability_state["booster"] = booster
+            b.log(f"{p.name} aumentou seu {best} ({self.name}"
+                  f"{', Booster Energy' if booster else ''}).")
+
+        def _refresh(self, ctx, use_booster=False):
             p, b = ctx.holder, ctx.battle
             if p.fainted:
                 return
-            if active(b):
-                if "paradox" not in p.ability_state:
-                    best = "atk"
-                    for s in _STATS:
-                        if b.get_stat(p, s, modified=False) > b.get_stat(p, best, modified=False):
-                            best = s
-                    p.ability_state["paradox"] = best
-                    b.log(f"{p.name} aumentou seu {best} ({self.name}).")
-            else:
-                p.ability_state.pop("paradox", None)
+            st = p.ability_state
+            field_on = active(b)
+            if "paradox" in st and not field_on and not st.get("booster"):
+                st.pop("paradox")
+            if "paradox" in st:
+                return
+            if field_on:
+                self._activate(p, b, booster=False)
+            elif use_booster and b.has_item(p, "boosterenergy"):
+                b.use_item(p)
+                self._activate(p, b, booster=True)
 
         on_switch_in = _refresh
         on_any_field_change = _refresh
+
+        def on_update(self, ctx):
+            # o item só é avaliado depois que a ação termina (como no jogo), para não
+            # gastar Booster Energy antes de um Drought/Electric Surge que entra junto
+            self._refresh(ctx, use_booster=True)
 
         def _make(stat):
             def _mod(self, ctx):

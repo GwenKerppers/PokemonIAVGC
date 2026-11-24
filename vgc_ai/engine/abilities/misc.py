@@ -38,10 +38,13 @@ class Pressure(AbilityBase):
         ctx.battle.log(f"{ctx.subject.name} está exercendo pressão!")
 
 
-@ability("Unnerve", pending="impedir que oponentes usem berries (itens)")
+@ability("Unnerve")
 class Unnerve(AbilityBase):
     def on_switch_in(self, ctx):
         ctx.battle.log(f"{ctx.subject.name} deixou os oponentes nervosos.")
+
+    def on_foe_try_eat_item(self, ctx):
+        return False          # os oponentes não conseguem comer berries
 
 
 @ability("Download")
@@ -92,3 +95,8 @@ class Corrosion(AbilityBase):
 @ability("Infiltrator", ignores_screens=True)
 class Infiltrator(AbilityBase):
     """Ignora Safeguard (regra em Battle.set_status)."""
+
+
+@ability("Klutz", ignores_item=True)
+class Klutz(AbilityBase):
+    """O portador não consegue usar o item segurado (ver Battle.ignoring_item)."""

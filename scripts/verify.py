@@ -8,9 +8,9 @@ Checagens:
   2. isolamento do motor: vgc_ai/engine não pode importar o código antigo
      (models, battle, data, ai) nem TensorFlow/Firebase/pokebase;
   3. catálogo: arquivos existem e todos os golpes carregam;
-  4. relatórios de cobertura: regenera docs/COVERAGE.md e docs/MOVES_COVERAGE.md
+  4. relatórios de cobertura: regenera docs/COVERAGE.md, MOVES_COVERAGE.md e ITEMS_COVERAGE.md
      e avisa se estavam desatualizados;
-  5. registros: abilities/golpes registrados que não existem no catálogo.
+  5. registros: abilities/golpes/itens registrados que não existem no catálogo.
 
 Sai com código 1 se algo falhar. Avisos (⚠) não derrubam a verificação.
 """
@@ -26,7 +26,7 @@ FORBIDDEN_PREFIXES = (
     "vgc_ai.models", "vgc_ai.battle", "vgc_ai.data", "vgc_ai.ai",
     "tensorflow", "firebase_admin", "google.cloud", "pokebase",
 )
-REPORT_DOCS = ("docs/COVERAGE.md", "docs/MOVES_COVERAGE.md")
+REPORT_DOCS = ("docs/COVERAGE.md", "docs/MOVES_COVERAGE.md", "docs/ITEMS_COVERAGE.md")
 
 failures = []
 warnings = []
@@ -105,7 +105,7 @@ def check_reports():
     for rel in REPORT_DOCS:
         p = ROOT / rel
         before[rel] = p.read_text(encoding="utf-8") if p.exists() else None
-    for script in ("scripts/coverage_report.py", "scripts/moves_report.py"):
+    for script in ("scripts/coverage_report.py", "scripts/moves_report.py", "scripts/items_report.py"):
         proc = subprocess.run([sys.executable, script], cwd=ROOT, capture_output=True, text=True)
         if proc.returncode != 0:
             fail(f"{script} falhou:\n{proc.stderr[-600:]}")
@@ -137,6 +137,23 @@ def check_registries(moves, abilities):
              f"(conferir o nome): {', '.join(ghost_ab[:8])}{'…' if len(ghost_ab) > 8 else ''}")
     else:
         ok("todas as abilities registradas existem no catálogo")
+
+    from vgc_ai.engine.registry import ITEMS
+    try:
+        from vgc_ai.engine import catalog as _cat
+        item_cat = _cat.current_entries(_cat.load_json("items"))
+    except FileNotFoundError:
+        item_cat = None
+        warn("items.json ausente do catálogo: rode `python scripts/build_catalog.py` (internet) "
+             "para validar os itens e ver o que falta")
+    if item_cat is not None:
+        known = {to_id(v.get("name", k)) for k, v in item_cat.items()}
+        ghost_it = sorted(i for i in ITEMS if i not in known)
+        if ghost_it:
+            warn(f"{len(ghost_it)} itens registrados fora do catálogo Gen 9 "
+                 f"(conferir o nome): {', '.join(ghost_it[:8])}{'…' if len(ghost_it) > 8 else ''}")
+        else:
+            ok("todos os itens registrados existem no catálogo")
 
     ghost_mv = sorted(i for i in SPECIAL_MOVES if i not in moves)
     if ghost_mv:

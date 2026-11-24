@@ -33,4 +33,4 @@ python scripts/verify.py       # item 5 lista golpes especiais fora do catálogo
 ## Estado e pendências
 Em 2026-11-23: 685 golpes; 534 prontos só com dados; 127 com regra própria; **24 pendentes** (lista em `docs/MOVES_COVERAGE.md`): Judgment, Knock Off, Mimic, Population Bomb, Reflect Type, Retaliate, Sketch, Spite, Struggle, Switcheroo, Tera Starstorm, Tidy Up, Topsy-Turvy, Transform, Trick; Fire/Grass/Water Pledge e Tera Blast (`basePowerCallback`); Fling; Order Up; Dragon Darts; Uproar; Wonder Room.
 Em aberto: 21 golpes registrados que não aparecem no catálogo atual (Aromatherapy, Burn Up, Core Enforcer, Frustration, Gear Up, Geomancy, Ice Ball, Magnitude...). Decidir com o dono se ficam ou saem.
-Muita coisa pendente depende de **itens** (Knock Off, Trick, Switcheroo, Fling).
+Knock Off, Trick, Switcheroo e Fling já podem ser feitos: a base de itens existe (`battle.take_item`, `set_item`, `item_of`; ver `docs/partes/08-itens.md`).

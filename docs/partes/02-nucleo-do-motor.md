@@ -17,7 +17,7 @@ O estado da batalha, o despacho de eventos e as primitivas (`boost`, `heal`, `da
 ## Como funciona
 - `EVENT_MODES` classifica cada evento: **chain** (handlers chamam `ctx.chain_modify(n, d)`), **relay** (retornam novo valor, ou `False` para bloquear) ou **void** (só executam).
 - O prefixo do método define quem recebe: `on_X`, `on_attacker_X`, `on_defender_X`, `on_attacker_ally_X`, `on_defender_ally_X`, `on_foe_X`, `on_ally_X`, `on_any_X` (tabela completa em `docs/ENGINE.md`).
-- `run_event` percorre três fases: abilities, condições do Pokémon (voláteis/status) e campo/lado. `CONDITIONS_FIRST = {"try_hit"}` faz Protect e guardas valerem **antes** das absorções de ability.
+- `run_event` percorre quatro fases: abilities, **itens**, condições do Pokémon (voláteis/status) e campo/lado. `CONDITIONS_FIRST = {"try_hit"}` faz Protect e guardas valerem **antes** das absorções de ability.
 - `battle.weather()` devolve o clima **efetivo**: Cloud Nine/Air Lock (`suppresses_weather`) o anulam; `battle.field_weather` é o clima bruto.
 - RNG é injetável (`Battle(..., rng=...)`), o que permite testes determinísticos (`FixedRng`).
 
