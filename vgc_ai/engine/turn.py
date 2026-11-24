@@ -126,6 +126,18 @@ def _after_move_switches(battle, p, res, choose):
         options = battle.available_switches(t.side)
         if options:
             battle.switch_out(t, replacement=battle.rng.choice(options))
+    pending, battle.pending_switches = battle.pending_switches, []
+    for q, kind in pending:                       # Eject Button/Pack (escolhe) e Red Card (arrasta)
+        if q.fainted or q not in battle.active_pokemon():
+            continue
+        if kind == "drag":
+            options = battle.available_switches(q.side)
+            if options and battle.can_drag_out(q):
+                battle.switch_out(q, replacement=battle.rng.choice(options))
+        else:
+            repl = choose(battle, q)
+            if repl is not None:
+                battle.switch_out(q, replacement=repl)
 
 
 def turn_reorder(battle, target, where):

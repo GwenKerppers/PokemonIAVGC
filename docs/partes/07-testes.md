@@ -10,7 +10,8 @@ Testes automatizados (`unittest`, sem dependências extras) do motor novo. Rodam
 | `test_core.py` | tabela de tipos e aritmética de modificadores |
 | `test_catalog.py` | leitura do catálogo, `is_current`, cobertura de abilities |
 | `test_abilities.py`, `test_abilities2.py` | abilities (dois arquivos, em duas levas de implementação) |
-| `test_items.py` | itens, acesso a itens (Klutz/Embargo/Magic Room), Choice lock, berries, Booster Energy, cobertura de itens |
+| `test_items.py` | 1º lote de itens: acesso (Klutz/Embargo/Magic Room), Choice lock, poder, recuperação, berries, defesa, campo, Booster Energy, cobertura |
+| `test_items_triggers.py` | 2º lote: status, gatilhos de golpe/estágio/campo, Eject Button/Pack e Red Card, itens de poder, berries especiais, Power Herb |
 | `test_moves.py` | dano, alvos, executor genérico |
 | `test_special_moves.py` | golpes com regra própria |
 | `test_volatiles.py` | voláteis, status, "pode agir?" |
@@ -40,7 +41,7 @@ python -m unittest discover -s tests -t .      # tudo
 python -m unittest tests.test_turn -v          # um arquivo
 python scripts/verify.py
 ```
-Em 2026-11-24: 375 testes, todos passando (abilities 116, items 57, moves 49, volatiles 41, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
+Em 2026-11-24: 417 testes, todos passando (abilities 116, items 57, moves 49, items_triggers 42, volatiles 41, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
 Nos testes de dano use atacante de tipo diferente do golpe (ex.: `types=("Water",)` com golpe Normal) para não somar STAB; `mk()` usa Normal por padrão.
 
 ## Estado e pendências

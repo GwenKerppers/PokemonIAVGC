@@ -29,7 +29,7 @@ EVENT_MODES = {
     "switch_out": "void", "prepare_hit": "void", "side_condition_start": "void",
     "try_move": "relay", "redirect_target": "relay", "before_move": "relay", "disable_move": "relay",
     "after_move": "void", "flinch": "void", "fractional_priority": "relay", "faint": "void", "faint_by": "void", "field_change": "void",
-    "update": "void", "eat_item": "void", "use_item": "void", "try_eat_item": "relay",
+    "update": "void", "miss": "void", "eat_item": "void", "use_item": "void", "try_eat_item": "relay",
     "modify_terrain_duration": "relay", "modify_side_duration": "relay",
     "base_power": "chain", "modify_damage": "chain", "accuracy": "chain",
     "modify_atk": "chain", "modify_def": "chain", "modify_spa": "chain",
@@ -94,6 +94,7 @@ class Battle:
         self.terrain = ""
         self.terrain_turns = None
         self.pseudo_weather = {}
+        self.pending_switches = []           # (Pokémon, 'choose'|'drag') pedidos por itens (Eject Button...)
         self._item_lock = set()              # ids de Pokémon usando item agora (evita reentrada)
         self.turn = 0
         self.move_ignores_ability = None     # atacante cujo golpe ignora abilities (Photon Geyser...)
@@ -228,6 +229,11 @@ class Battle:
         self.run_event("eat_item", subject=p, effect=used)
         self.run_event("use_item", subject=p, effect=used)
         return True
+
+    def request_switch(self, p, kind="choose"):
+        """Um item pede troca de p ao fim do golpe: 'choose' (o dono escolhe) ou 'drag' (aleatório)."""
+        if not any(q is p for q, _ in self.pending_switches):
+            self.pending_switches.append((p, kind))
 
     def update(self, p):
         """Reavalia gatilhos de estado (berries de HP, Lum, White Herb...) de p."""
@@ -478,6 +484,8 @@ class Battle:
         if ab and ab.id == "longreach":
             return False
         if self.has_item(attacker, "protectivepads"):
+            return False
+        if self.has_item(attacker, "punchingglove") and move.flags.get("punch"):
             return False
         return True
 

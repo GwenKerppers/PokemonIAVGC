@@ -54,7 +54,7 @@ class ItemBase:
     name = ""
     is_berry = False
     is_choice = False
-    ignore_klutz = False      # Iron Ball, Macho Brace: funcionam mesmo com Klutz
+    ignore_klutz = False      # Iron Ball e itens Power: funcionam mesmo com Klutz
     fling_power = 0           # usado pelo Fling (golpe ainda pendente)
     pending = ""              # o que ainda depende de outra peça
 

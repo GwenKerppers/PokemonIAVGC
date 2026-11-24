@@ -64,3 +64,18 @@ class AssaultVest(ItemBase):
     def on_disable_move(self, ctx):
         if ctx.move is not None and ctx.move.category == "Status" and ctx.move.id != "mefirst":
             return False
+
+
+@condition("Gem")
+class Gem(ConditionBase):
+    """Bônus de 30% do Normal Gem; vale para o golpe em andamento e some depois dele."""
+
+    def start(self, battle, target, source, state, effect):
+        state["turns"] = None
+        return True
+
+    def on_attacker_base_power(self, ctx):
+        ctx.chain_modify(5325, 4096)
+
+    def on_after_move(self, ctx):
+        ctx.subject.volatiles.pop("gem", None)

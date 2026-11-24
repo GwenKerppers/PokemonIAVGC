@@ -100,3 +100,8 @@ class Infiltrator(AbilityBase):
 @ability("Klutz", ignores_item=True)
 class Klutz(AbilityBase):
     """O portador não consegue usar o item segurado (ver Battle.ignoring_item)."""
+
+
+@ability("Gluttony")
+class Gluttony(AbilityBase):
+    """Berries de emergência (Liechi, Custap...) ativam com 50% de HP (ver items/berries._low_hp)."""

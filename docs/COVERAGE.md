@@ -5,9 +5,9 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 ## Abilities
 
 - Catálogo (Gen 9): **310**
-- Completas: **261**
+- Completas: **262**
 - Implementadas, com parte dependente de outra peça: **3**
-- Faltando: **46**
+- Faltando: **45**
 
 ## Golpes
 
@@ -37,7 +37,6 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Fairy Aura**
 - **Flower Gift**
 - **Forecast**
-- **Gluttony**
 - **Gulp Missile**
 - **Harvest**
 - **Illusion**

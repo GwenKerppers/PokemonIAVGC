@@ -1,4 +1,5 @@
 """Itens de recuperação e de sobrevivência: Leftovers, Black Sludge, Shell Bell, Focus Sash/Band."""
+from vgc_ai.engine.modifiers import modify
 from vgc_ai.engine.registry import ItemBase, item
 
 
@@ -47,3 +48,10 @@ class FocusBand(ItemBase):
         if ctx.effect_type == "move" and ctx.relay >= p.hp and ctx.battle.chance(1, 10):
             ctx.battle.log(f"{p.name} aguentou o golpe (Focus Band).")
             return p.hp - 1
+
+
+@item("Big Root")
+class BigRoot(ItemBase):
+    def on_try_heal(self, ctx):
+        if ctx.effect in ("drain", "leechseed", "ingrain", "aquaring", "strengthsap"):
+            return modify(ctx.relay, 5324, 4096)

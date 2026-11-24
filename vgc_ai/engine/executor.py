@@ -33,6 +33,14 @@ def _skip_charge(battle, charge):
     return bool(charge.get("skip")) and battle.weather() in charge["skip"]
 
 
+def _power_herb(battle, attacker):
+    """Power Herb pula o turno de carga (e é gasto)."""
+    if battle.has_item(attacker, "powerherb"):
+        battle.use_item(attacker)
+        return True
+    return False
+
+
 def _start_charge(battle, attacker, move, charge, targets):
     attacker.volatiles["twoturnmove"] = {"move": move.id, "turns": None, "source": attacker,
                                          "target": targets[0] if targets else None}
@@ -216,7 +224,7 @@ def _use_move(battle, attacker, move, handler, chosen_target, deduct_pp):
         else:
             if charge.get("boost"):                   # o ganho da carga vale mesmo se ela for pulada
                 battle.boost(attacker, charge["boost"], attacker, move.id)
-            if not _skip_charge(battle, charge):
+            if not _skip_charge(battle, charge) and not _power_herb(battle, attacker):
                 _start_charge(battle, attacker, move, charge, targets)
                 return res                            # turno de carga: sem dano nem falha
     if handler is not None and hasattr(handler, "deferred"):
@@ -310,6 +318,7 @@ def _hit_target(battle, attacker, target, move, spread, handler=None):
         acc = _accuracy(battle, attacker, target, move)
         if acc is not True and not battle.chance(acc, 100):
             hr.missed = True
+            battle.run_event("miss", subject=attacker, attacker=attacker, defender=target, move=move)
             return hr
 
     if move.category == "Status":
@@ -319,7 +328,7 @@ def _hit_target(battle, attacker, target, move, spread, handler=None):
         hr.success = _apply_status_move(battle, attacker, target, move, handler)
         return hr
 
-    total_hits = _hit_count(battle, move)
+    total_hits = _hit_count(battle, move, attacker)
     for i in range(total_hits):
         if target.fainted or attacker.fainted:
             break
@@ -397,7 +406,7 @@ def _is_crit(battle, attacker, target, move):
     return battle.chance(1, denom)
 
 
-def _hit_count(battle, move):
+def _hit_count(battle, move, attacker=None):
     mh = move.multihit
     if not mh:
         return 1
@@ -405,6 +414,8 @@ def _hit_count(battle, move):
         return mh
     lo, hi = mh
     if (lo, hi) == (2, 5):
+        if attacker is not None and battle.has_item(attacker, "loadeddice"):
+            return battle.rng.choice([4, 5])          # Loaded Dice: no mínimo 4 acertos
         return battle.rng.choice([2, 2, 2, 3, 3, 3, 4, 5])
     return battle.rng.randint(lo, hi)
 

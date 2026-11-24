@@ -96,6 +96,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: base e 105 itens feitos (`docs/partes/08-itens.md`); faltam o 2º lote de itens e os golpes/abilities que movem itens (Knock Off, Trick, Fling, Unburden, Pickup...).
+3. Itens: base e 150 itens feitos (`docs/partes/08-itens.md`); faltam os golpes/abilities que movem itens (Knock Off, Trick, Fling, Unburden, Pickup...) e os itens que dependem de espécie/natureza.
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

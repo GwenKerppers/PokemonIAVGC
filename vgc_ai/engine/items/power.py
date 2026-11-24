@@ -8,8 +8,6 @@ _TYPE_BOOSTERS = {
     "Charcoal": "Fire", "Mystic Water": "Water", "Miracle Seed": "Grass",
     "Magnet": "Electric", "Twisted Spoon": "Psychic", "Never-Melt Ice": "Ice",
     "Dragon Fang": "Dragon", "Black Glasses": "Dark", "Fairy Feather": "Fairy",
-    "Sea Incense": "Water", "Wave Incense": "Water", "Rock Incense": "Rock",
-    "Odd Incense": "Psychic", "Rose Incense": "Grass",
     "Flame Plate": "Fire", "Splash Plate": "Water", "Zap Plate": "Electric",
     "Meadow Plate": "Grass", "Icicle Plate": "Ice", "Fist Plate": "Fighting",
     "Toxic Plate": "Poison", "Earth Plate": "Ground", "Sky Plate": "Flying",
@@ -108,3 +106,72 @@ class QuickClaw(ItemBase):
     def on_fractional_priority(self, ctx):
         if ctx.move.priority <= 0 and ctx.battle.chance(1, 5):
             return ctx.relay + 0.1
+
+
+def _flinch_item(name):
+    """Dá 10% de flinch aos golpes de dano que ainda não têm flinch."""
+    @item(name)
+    class _Flinch(ItemBase):
+        def on_modify_move(self, ctx):
+            m = ctx.move
+            if m.category == "Status":
+                return
+            secs = list(m.get_secondaries())
+            if any(s.get("volatileStatus") == "flinch" for s in secs):
+                return
+            secs.append({"chance": 10, "volatileStatus": "flinch"})
+            m.secondaries, m.secondary = secs, None
+    return _Flinch
+
+
+_flinch_item("King's Rock")
+_flinch_item("Razor Fang")
+
+
+@item("Lagging Tail")
+class LaggingTail(ItemBase):
+    def on_fractional_priority(self, ctx):
+        return ctx.relay - 0.1
+
+
+@item("Float Stone")
+class FloatStone(ItemBase):
+    def on_modify_weight(self, ctx):
+        return max(1, ctx.relay // 2)
+
+
+@item("Punching Glove")
+class PunchingGlove(ItemBase):
+    """Golpes de soco ficam 10% mais fortes e não fazem contato (ver Battle.makes_contact)."""
+
+    def on_attacker_base_power(self, ctx):
+        if ctx.move is not None and ctx.move.flags.get("punch"):
+            ctx.chain_modify(4506, 4096)
+
+
+def _power_item(name):
+    @item(name, ignore_klutz=True)
+    class _Power(ItemBase):
+        def on_modify_spe(self, ctx):
+            ctx.chain_modify(2048, 4096)
+    return _Power
+
+
+for _n in ("Power Anklet", "Power Band", "Power Belt", "Power Bracer", "Power Lens", "Power Weight"):
+    _power_item(_n)
+
+
+@item("Loaded Dice")
+class LoadedDice(ItemBase):
+    """Golpes de 2 a 5 acertos acertam 4 ou 5 vezes (ver executor._hit_count)."""
+
+
+@item("Normal Gem")
+class NormalGem(ItemBase):
+    """Reforça em 30% o próximo golpe Normal de dano e é gasto (condição `gem`)."""
+
+    def on_prepare_hit(self, ctx):
+        m, atk = ctx.move, ctx.attacker
+        if m is not None and m.category != "Status" and m.type == "Normal":
+            if ctx.battle.use_item(atk):
+                ctx.battle.add_volatile(atk, "gem", source=atk, effect=self.id)

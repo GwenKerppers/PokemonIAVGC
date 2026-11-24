@@ -22,7 +22,7 @@ Os dados de golpes, espécies, learnsets e abilities da Gen 9, vindos do Pokémo
 python scripts/verify.py          # item 3 confirma que todos os golpes/abilities carregam
 python -m unittest tests.test_catalog
 ```
-Esperado hoje: 685 golpes, 273 abilities, 1518 entradas no pokédex.
+Esperado hoje: 685 golpes, 310 abilities e 1518 entradas no pokédex (abilities e itens lidos de `.js`); 228 itens atuais sem Poké Bolas.
 
 ## Estado e pendências
 - Catálogo completo para golpes, espécies, learnsets e abilities.

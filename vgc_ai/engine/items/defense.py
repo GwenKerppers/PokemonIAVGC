@@ -71,12 +71,6 @@ class IronBall(ItemBase):
         ctx.chain_modify(2048, 4096)
 
 
-@item("Macho Brace", ignore_klutz=True)
-class MachoBrace(ItemBase):
-    def on_modify_spe(self, ctx):
-        ctx.chain_modify(2048, 4096)
-
-
 @item("Heavy-Duty Boots")
 class HeavyDutyBoots(ItemBase):
     """Imune a hazards de entrada (ver conditions._hazard_immune)."""
