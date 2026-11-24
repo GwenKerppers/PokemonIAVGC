@@ -20,19 +20,67 @@ def load_json(name):
         return json.load(f)
 
 
+def _js_literal_to_json(text):
+    """Converte um objeto literal JS (chaves sem aspas, vírgula sobrando, aspas simples) em JSON.
+
+    Percorre o texto respeitando strings, então `:`, `,` e `}` dentro de textos não são alterados.
+    """
+    out, i, n, prev = [], 0, len(text), ""
+    while i < n:
+        c = text[i]
+        if c in "\"'":
+            j = i + 1
+            while j < n and text[j] != c:
+                j += 2 if text[j] == "\\" else 1
+            raw = text[i:j + 1]
+            out.append(raw if c == '"' else json.dumps(raw[1:-1].replace("\\'", "'")))
+            prev, i = '"', j + 1
+            continue
+        if c == ",":                                   # vírgula antes de } ou ]: descarta
+            k = i + 1
+            while k < n and text[k].isspace():
+                k += 1
+            if k < n and text[k] in "}]":
+                i += 1
+                continue
+        if (c.isalnum() or c in "_$") and prev in ("{", ","):
+            j = i
+            while j < n and (text[j].isalnum() or text[j] in "_$"):
+                j += 1
+            k = j
+            while k < n and text[k].isspace():
+                k += 1
+            if k < n and text[k] == ":":               # é uma chave: coloca aspas
+                out.append(f'"{text[i:j]}"')
+                prev, i = text[j - 1], j
+                continue
+        if not c.isspace():
+            prev = c
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def parse_showdown_js(text):
     """Lê um arquivo de dados do Showdown em formato JS (`exports.BattleItems = {...};`).
 
-    Pega o objeto entre a primeira `{` e a última `}` e o lê como JSON. Levanta ValueError
-    se o conteúdo não for JSON válido (ex.: chaves sem aspas).
+    Pega o objeto entre a primeira `{` e a última `}`. Aceita JSON puro ou objeto literal JS
+    (chaves sem aspas). Levanta ValueError, com um trecho do ponto do erro, se não conseguir.
     """
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
         raise ValueError("nenhum objeto encontrado no arquivo JS")
+    body = text[start:end + 1]
     try:
-        return json.loads(text[start:end + 1])
+        return json.loads(body)
+    except json.JSONDecodeError:
+        pass
+    converted = _js_literal_to_json(body)
+    try:
+        return json.loads(converted)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"o objeto JS não é JSON válido: {exc}") from exc
+        near = converted[max(0, exc.pos - 60):exc.pos + 60].replace("\n", " ")
+        raise ValueError(f"o objeto JS não virou JSON válido ({exc.msg}); perto de: ...{near}...") from exc
 
 
 def is_current(entry):

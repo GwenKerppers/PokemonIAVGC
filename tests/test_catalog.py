@@ -19,12 +19,27 @@ class TestParseShowdownJs(unittest.TestCase):
         text = 'exports.BattleItems = {"leftovers":{"name":"Leftovers","num":234}};\n'
         self.assertEqual(parse_showdown_js(text), {"leftovers": {"name": "Leftovers", "num": 234}})
 
-    def test_rejects_non_json_object(self):
+    def test_parses_js_literal_with_unquoted_keys(self):
+        from vgc_ai.engine.catalog import parse_showdown_js
+        text = ('exports.BattleItems = {leftovers:{name:"Leftovers",num:234,fling:{basePower:10},'
+                'desc:"Heals 1/16: each turn, {ok}, a:b, [x],",isNonstandard:null,flag:true,'
+                'tags:[1,2,],},\n1:{name:\'Quoted \\\'one\\\'\',},};')
+        data = parse_showdown_js(text)
+        self.assertEqual(data["leftovers"]["name"], "Leftovers")
+        self.assertEqual(data["leftovers"]["fling"], {"basePower": 10})
+        self.assertEqual(data["leftovers"]["desc"], "Heals 1/16: each turn, {ok}, a:b, [x],")
+        self.assertIsNone(data["leftovers"]["isNonstandard"])
+        self.assertIs(data["leftovers"]["flag"], True)
+        self.assertEqual(data["leftovers"]["tags"], [1, 2])
+        self.assertEqual(data["1"]["name"], "Quoted 'one'")
+
+    def test_rejects_garbage_with_context(self):
         from vgc_ai.engine.catalog import parse_showdown_js
         with self.assertRaises(ValueError):
-            parse_showdown_js("exports.BattleItems = {leftovers:{name:'Leftovers'}};")
-        with self.assertRaises(ValueError):
             parse_showdown_js("sem objeto")
+        with self.assertRaises(ValueError) as ctx:
+            parse_showdown_js("exports.X = {a:function(){return 1}};")
+        self.assertIn("perto de", str(ctx.exception))
 
 
 class TestCatalog(unittest.TestCase):

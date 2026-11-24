@@ -2,118 +2,153 @@
 
 Gerado por `python scripts/items_report.py`. Não edite à mão.
 
-O catálogo de itens (`data/catalog/items.json`) **não existe**; rode `python scripts/build_catalog.py` (precisa de internet) para ver o que falta.
-
-- Itens implementados: **103**
+- Catálogo (Gen 9, sem Poké Bolas): **228**
+- Completos: **97**
 - Implementados, com parte dependente de outra peça: **2**
+- Faltando: **129**
 
 ### Com pendência
 
 - **Ability Shield**: bloquear troca/cópia de ability (Skill Swap, Mummy...) quando essas peças existirem
 - **Booster Energy**: Knock Off/Trick não podem afetar quem tem Protosynthesis/Quark Drive (golpes pendentes)
 
-### Implementados
+### Faltando
 
-- Air Balloon
-- Apicot Berry
-- Assault Vest
-- Babiri Berry
-- Black Belt
-- Black Glasses
-- Black Sludge
-- Bright Powder
-- Charcoal
-- Charti Berry
-- Chilan Berry
-- Choice Band
-- Choice Scarf
-- Choice Specs
-- Chople Berry
-- Clear Amulet
-- Coba Berry
-- Colbur Berry
-- Covert Cloak
-- Damp Rock
-- Draco Plate
-- Dragon Fang
-- Dread Plate
-- Earth Plate
-- Expert Belt
-- Fairy Feather
-- Fist Plate
-- Flame Plate
-- Focus Band
-- Focus Sash
-- Ganlon Berry
-- Haban Berry
-- Hard Stone
-- Heat Rock
-- Heavy-Duty Boots
-- Icicle Plate
-- Icy Rock
-- Insect Plate
-- Iron Ball
-- Iron Plate
-- Kasib Berry
-- Kebia Berry
-- Leftovers
-- Liechi Berry
-- Life Orb
-- Light Clay
-- Lum Berry
+- **Absorb Bulb**
+- **Adamant Crystal**
+- **Adamant Orb**
+- **Adrenaline Orb**
+- **Aguav Berry**
+- **Aspear Berry**
+- **Auspicious Armor**
+- **Berry Sweet**
+- **Big Nugget**
+- **Big Root**
+- **Binding Band**
+- **Black Augurite**
+- **Blank Plate**
+- **Blunder Policy**
+- **Bottle Cap**
+- **Cell Battery**
+- **Cheri Berry**
+- **Chesto Berry**
+- **Chipped Pot**
+- **Clover Sweet**
+- **Cornerstone Mask**
+- **Cracked Pot**
+- **Custap Berry**
+- **Dawn Stone**
+- **Destiny Knot**
+- **Dragon Scale**
+- **Dubious Disc**
+- **Dusk Stone**
+- **Eject Button**
+- **Eject Pack**
+- **Electirizer**
+- **Electric Seed**
+- **Enigma Berry**
+- **Eviolite**
+- **Figy Berry**
+- **Fire Stone**
+- **Flame Orb**
+- **Float Stone**
+- **Flower Sweet**
+- **Galarica Cuff**
+- **Galarica Wreath**
+- **Gold Bottle Cap**
+- **Grassy Seed**
+- **Grepa Berry**
+- **Grip Claw**
+- **Griseous Core**
+- **Griseous Orb**
+- **Hearthflame Mask**
+- **Hondew Berry**
+- **Iapapa Berry**
+- **Ice Stone**
+- **Jaboca Berry**
+- **Kee Berry**
+- **Kelpsy Berry**
+- **King's Rock**
+- **Lagging Tail**
+- **Lansat Berry**
+- **Leaf Stone**
+- **Legend Plate**
+- **Leppa Berry**
+- **Light Ball**
+- **Loaded Dice**
+- **Love Sweet**
+- **Luminous Moss**
+- **Lustrous Globe**
+- **Lustrous Orb**
+- **Magmarizer**
+- **Mago Berry**
+- **Malicious Armor**
+- **Maranga Berry**
+- **Masterpiece Teacup**
+- **Mental Herb**
+- **Metal Alloy**
+- **Metronome**
+- **Micle Berry**
+- **Mirror Herb**
+- **Misty Seed**
+- **Moon Stone**
+- **Normal Gem**
+- **Oval Stone**
+- **Peat Block**
+- **Pecha Berry**
+- **Persim Berry**
+- **Pomeg Berry**
+- **Power Anklet**
+- **Power Band**
+- **Power Belt**
+- **Power Bracer**
+- **Power Herb**
+- **Power Lens**
+- **Power Weight**
+- **Pretty Feather**
+- **Prism Scale**
+- **Protector**
+- **Psychic Seed**
+- **Punching Glove**
+- **Qualot Berry**
+- **Rare Bone**
+- **Rawst Berry**
+- **Razor Fang**
+- **Reaper Cloth**
+- **Red Card**
+- **Ribbon Sweet**
+- **Ring Target**
+- **Room Service**
+- **Rowap Berry**
+- **Rusted Shield**
+- **Rusted Sword**
+- **Shiny Stone**
+- **Snowball**
+- **Soul Dew**
+- **Star Sweet**
+- **Starf Berry**
+- **Sticky Barb**
+- **Strawberry Sweet**
+- **Sun Stone**
+- **Sweet Apple**
+- **Syrupy Apple**
+- **Tamato Berry**
+- **Tart Apple**
+- **Throat Spray**
+- **Thunder Stone**
+- **Toxic Orb**
+- **Unremarkable Teacup**
+- **Up-Grade**
+- **Water Stone**
+- **Wellspring Mask**
+- **White Herb**
+- **Wiki Berry**
+
+### Registrados mas ausentes do catálogo (conferir o nome)
+
 - Macho Brace
-- Magnet
-- Meadow Plate
-- Metal Coat
-- Mind Plate
-- Miracle Seed
-- Muscle Band
-- Mystic Water
-- Never-Melt Ice
-- Occa Berry
 - Odd Incense
-- Oran Berry
-- Passho Berry
-- Payapa Berry
-- Petaya Berry
-- Pixie Plate
-- Poison Barb
-- Protective Pads
-- Quick Claw
-- Razor Claw
-- Rindo Berry
 - Rock Incense
-- Rocky Helmet
 - Rose Incense
-- Roseli Berry
-- Safety Goggles
-- Salac Berry
-- Scope Lens
 - Sea Incense
-- Sharp Beak
-- Shed Shell
-- Shell Bell
-- Shuca Berry
-- Silk Scarf
-- Silver Powder
-- Sitrus Berry
-- Sky Plate
-- Smooth Rock
-- Soft Sand
-- Spell Tag
-- Splash Plate
-- Spooky Plate
-- Stone Plate
-- Tanga Berry
-- Terrain Extender
-- Toxic Plate
-- Twisted Spoon
-- Utility Umbrella
-- Wacan Berry
 - Wave Incense
-- Weakness Policy
-- Wide Lens
-- Wise Glasses
-- Yache Berry
-- Zap Plate
-- Zoom Lens
