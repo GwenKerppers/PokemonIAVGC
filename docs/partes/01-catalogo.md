@@ -14,7 +14,7 @@ Os dados de golpes, espécies, learnsets e abilities da Gen 9, vindos do Pokémo
 ## Regras
 - `is_current(entry)` descarta o que não existe na Gen 9: `isNonstandard` em `{CAP, Past, Unobtainable, LGPE, Gigantamax, Future, Custom}`, e golpes Z/Max. **Toda leitura para o jogo deve passar por `current_entries`/`only_current=True`.**
 - Dados do catálogo são fonte da verdade para números (poder, precisão, PP, flags). Só o que o catálogo não descreve vira código (`special_moves.py`, abilities).
-- `items.json` ainda **não** existe no catálogo (fase 3, itens).
+- `items.json` **não existe** no servidor do Showdown (HTTPError). `build_catalog.py` tenta então `items.js` (`parse_showdown_js`); se o `.js` também não for JSON válido, o aviso mostra o motivo e o relatório de itens segue sem catálogo. Mesma regra para `abilities`.
 - Se o catálogo estiver ausente, `FileNotFoundError` manda rodar `python scripts/build_catalog.py`.
 
 ## Verificar

@@ -40,7 +40,7 @@ python -m unittest discover -s tests -t .      # tudo
 python -m unittest tests.test_turn -v          # um arquivo
 python scripts/verify.py
 ```
-Em 2026-11-24: 372 testes, todos passando (abilities 116, items 57, moves 49, volatiles 41, turn 40, charge_slots 30, special_moves 19, core 15, catalog 5).
+Em 2026-11-24: 374 testes, todos passando (abilities 116, items 57, moves 49, volatiles 41, turn 40, charge_slots 30, special_moves 19, core 15, catalog 7).
 Nos testes de dano use atacante de tipo diferente do golpe (ex.: `types=("Water",)` com golpe Normal) para não somar STAB; `mk()` usa Normal por padrão.
 
 ## Estado e pendências

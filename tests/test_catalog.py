@@ -13,6 +13,20 @@ SAMPLE_MOVE = {
 }
 
 
+class TestParseShowdownJs(unittest.TestCase):
+    def test_parses_exports_assignment(self):
+        from vgc_ai.engine.catalog import parse_showdown_js
+        text = 'exports.BattleItems = {"leftovers":{"name":"Leftovers","num":234}};\n'
+        self.assertEqual(parse_showdown_js(text), {"leftovers": {"name": "Leftovers", "num": 234}})
+
+    def test_rejects_non_json_object(self):
+        from vgc_ai.engine.catalog import parse_showdown_js
+        with self.assertRaises(ValueError):
+            parse_showdown_js("exports.BattleItems = {leftovers:{name:'Leftovers'}};")
+        with self.assertRaises(ValueError):
+            parse_showdown_js("sem objeto")
+
+
 class TestCatalog(unittest.TestCase):
     def test_move_from_showdown(self):
         m = Move.from_showdown(SAMPLE_MOVE)

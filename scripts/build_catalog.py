@@ -14,7 +14,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from vgc_ai.engine.catalog import CATALOG_DIR, abilities_from_pokedex  # noqa: E402
+from vgc_ai.engine.catalog import CATALOG_DIR, abilities_from_pokedex, parse_showdown_js  # noqa: E402
 
 BASE = "https://play.pokemonshowdown.com/data"
 REQUIRED = ["moves", "pokedex", "learnsets"]
@@ -22,9 +22,21 @@ OPTIONAL = ["abilities", "items"]      # nem todo arquivo existe no servidor
 
 
 def fetch(name):
-    resp = requests.get(f"{BASE}/{name}.json", timeout=60)
-    resp.raise_for_status()
-    return resp.json()
+    """Tenta `<nome>.json`; se o servidor não tiver, tenta `<nome>.js` (formato JS do Showdown)."""
+    try:
+        resp = requests.get(f"{BASE}/{name}.json", timeout=60)
+        resp.raise_for_status()
+        return resp.json()
+    except Exception as first:  # noqa: BLE001
+        try:
+            resp = requests.get(f"{BASE}/{name}.js", timeout=60)
+            resp.raise_for_status()
+            data = parse_showdown_js(resp.text)
+            print(f"[info] {name}: lido de {name}.js (o .json falhou: {first.__class__.__name__})")
+            return data
+        except Exception as second:  # noqa: BLE001
+            raise RuntimeError(f"{name}.json: {first.__class__.__name__}; "
+                               f"{name}.js: {second.__class__.__name__}: {second}") from second
 
 
 def save(name, data):
@@ -54,7 +66,7 @@ def main():
             save(name, data[name])
             print(f"[ok] {name}: {len(data[name])} entradas")
         except Exception as exc:  # noqa: BLE001
-            print(f"[aviso] {name} indisponível no servidor ({exc.__class__.__name__}).")
+            print(f"[aviso] {name} indisponível no servidor: {exc}")
 
     if "abilities" not in data:
         abilities = abilities_from_pokedex(data["pokedex"])
