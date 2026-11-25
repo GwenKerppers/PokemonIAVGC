@@ -83,6 +83,11 @@ def parse_showdown_js(text):
         raise ValueError(f"o objeto JS não virou JSON válido ({exc.msg}); perto de: ...{near}...") from exc
 
 
+def load_items():
+    """Itens atuais do catálogo (dict id -> entrada Showdown); o Fling lê `fling` daqui."""
+    return current_entries(load_json("items"))
+
+
 def is_current(entry):
     """True se a entrada existe no jogo atual (Gen 9)."""
     if entry.get("isNonstandard") in EXCLUDED_NONSTANDARD:

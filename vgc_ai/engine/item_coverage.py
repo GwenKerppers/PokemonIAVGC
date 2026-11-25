@@ -18,21 +18,8 @@ NO_BATTLE_EFFECT = {
 
 # Itens com efeito em batalha que dependem de uma peça que o motor ainda não tem.
 DEPENDS = {
-    "Adamant Crystal": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Adamant Orb": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Lustrous Globe": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Lustrous Orb": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Griseous Core": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Griseous Orb": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Legend Plate": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Light Ball": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Soul Dew": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Cornerstone Mask": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Hearthflame Mask": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Wellspring Mask": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Rusted Sword": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Rusted Shield": "espécie do Pokémon (`BattlePokemon.species`)",
-    "Eviolite": "saber se o Pokémon ainda evolui (espécie)",
+    "Legend Plate": "efeito sobre Judgment/forma do Arceus",
+    "Eviolite": "saber se o Pokémon ainda evolui (dados do pokédex: evos)",
     "Figy Berry": "natureza do Pokémon (confusão)", "Wiki Berry": "natureza do Pokémon (confusão)",
     "Mago Berry": "natureza do Pokémon (confusão)", "Aguav Berry": "natureza do Pokémon (confusão)",
     "Iapapa Berry": "natureza do Pokémon (confusão)",

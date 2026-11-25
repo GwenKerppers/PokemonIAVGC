@@ -105,3 +105,16 @@ class Klutz(AbilityBase):
 @ability("Gluttony")
 class Gluttony(AbilityBase):
     """Berries de emergência (Liechi, Custap...) ativam com 50% de HP (ver items/berries._low_hp)."""
+
+
+@ability("Sticky Hold")
+class StickyHold(AbilityBase):
+    """Ninguém tira o item do portador (Knock Off, Thief, Trick...); ele ainda pode perdê-lo sozinho."""
+
+    def on_try_take_item(self, ctx):
+        taker, holder = ctx.source, ctx.subject
+        if holder.fainted:
+            return
+        if (taker is not None and taker is not holder) or (ctx.move is not None and ctx.move.id == "knockoff"):
+            ctx.battle.log(f"{holder.name} segurou o item (Sticky Hold).")
+            return False

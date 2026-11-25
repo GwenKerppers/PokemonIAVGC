@@ -6,6 +6,9 @@ from vgc_ai.engine.registry import ItemBase, item
 class BoosterEnergy(ItemBase):
     """Ativa Protosynthesis/Quark Drive sem clima/terreno (ver abilities/ruin_paradox.py).
 
-    pending: não pode ser tirado nem trocado de Pokémon com essas abilities (Knock Off/Trick).
+    No jogo não pode ser tirado de Pokémon Paradoxo (pela espécie); aqui usamos a ability
+    (Protosynthesis/Quark Drive) como aproximação até o motor conhecer a espécie.
     """
-    pending = "Knock Off/Trick não podem afetar quem tem Protosynthesis/Quark Drive (golpes pendentes)"
+
+    def can_take(self, battle, holder):
+        return holder.ability not in ("protosynthesis", "quarkdrive")

@@ -58,6 +58,10 @@ class ItemBase:
     fling_power = 0           # usado pelo Fling (golpe ainda pendente)
     pending = ""              # o que ainda depende de outra peça
 
+    def can_take(self, battle, holder):
+        """False se este item não pode ser tirado de `holder` (Knock Off, Trick, Thief...)."""
+        return True
+
 
 ITEMS = {}
 

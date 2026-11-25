@@ -482,20 +482,20 @@ class TestItemCoverage(unittest.TestCase):
         cov = item_coverage(None)
         self.assertIsNone(cov["catalog"])
         self.assertIn("Leftovers", cov["done"])
-        self.assertIn("Booster Energy", [n for n, _ in cov["pending"]])
+        self.assertIn("Ability Shield", [n for n, _ in cov["pending"]])
         self.assertIn("não existe", render_markdown(cov))
 
     def test_with_catalog_classifies(self):
         from vgc_ai.engine.item_coverage import item_coverage, render_markdown
         catalog = {
             "leftovers": {"name": "Leftovers"},
-            "boosterenergy": {"name": "Booster Energy"},
+            "abilityshield": {"name": "Ability Shield"},
             "fakeitem": {"name": "Fake Item", "shortDesc": "inexistente"},
             "pokeball": {"name": "Poke Ball", "isPokeball": True},
         }
         cov = item_coverage(catalog)
         self.assertEqual(cov["done"], ["Leftovers"])
-        self.assertEqual([n for n, _ in cov["pending"] if n == "Booster Energy"], ["Booster Energy"])
+        self.assertEqual([n for n, _ in cov["pending"] if n == "Ability Shield"], ["Ability Shield"])
         self.assertEqual([n for n, _ in cov["missing"]], ["Fake Item"])
         self.assertIn("Fake Item", render_markdown(cov))
 

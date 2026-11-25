@@ -29,7 +29,7 @@ EVENT_MODES = {
     "switch_out": "void", "prepare_hit": "void", "side_condition_start": "void",
     "try_move": "relay", "redirect_target": "relay", "before_move": "relay", "disable_move": "relay",
     "after_move": "void", "flinch": "void", "fractional_priority": "relay", "faint": "void", "faint_by": "void", "field_change": "void",
-    "update": "void", "miss": "void", "eat_item": "void", "use_item": "void", "try_eat_item": "relay",
+    "update": "void", "miss": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
     "modify_terrain_duration": "relay", "modify_side_duration": "relay",
     "base_power": "chain", "modify_damage": "chain", "accuracy": "chain",
     "modify_atk": "chain", "modify_def": "chain", "modify_spa": "chain",
@@ -94,6 +94,7 @@ class Battle:
         self.terrain = ""
         self.terrain_turns = None
         self.pseudo_weather = {}
+        self.catalog_items = {}              # dados do catálogo de itens (Fling usa `fling`)
         self.pending_switches = []           # (Pokémon, 'choose'|'drag') pedidos por itens (Eject Button...)
         self._item_lock = set()              # ids de Pokémon usando item agora (evita reentrada)
         self.turn = 0
@@ -191,6 +192,35 @@ class Battle:
     def set_item(self, p, item_id):
         p.item, p.item_state = item_id, {}
 
+    def consume_item(self, p):
+        """Remove o item de p como gasto (last_item, evento use_item), sem executar `on_use`."""
+        used = p.item
+        if not used:
+            return ""
+        p.last_item, p.item, p.item_state = used, "", {}
+        self.run_event("use_item", subject=p, effect=used)
+        return used
+
+    def item_removable(self, holder):
+        """False se o item de holder está preso a ele (ex.: Booster Energy em Pokémon Paradoxo)."""
+        it = ITEMS.get(holder.item) if holder.item else None
+        return it is None or it.can_take(self, holder)
+
+    def can_take_item(self, holder, taker=None, move=None):
+        """True se o item de `holder` pode ser tirado por `taker` (Sticky Hold, itens presos)."""
+        if not holder.item:
+            return False
+        if not self.item_removable(holder):
+            return False
+        return self.run_event("try_take_item", subject=holder, source=taker, move=move,
+                              relay=True) is not False
+
+    def steal_item(self, holder, taker=None, move=None):
+        """Tira o item de `holder` se permitido (Knock Off, Thief). Devolve o id ou ''."""
+        if not self.can_take_item(holder, taker, move):
+            return ""
+        return self.take_item(holder)
+
     def use_item(self, p):
         """Gasta o item de p (Focus Sash, Weakness Policy...). Devolve o id gasto ou ''."""
         it = self.item_of(p)
@@ -210,8 +240,8 @@ class Battle:
         return used
 
     def eat_item(self, p, *, force=False):
-        """p come a berry que segura. False se não há berry ou Unnerve impede."""
-        it = self.item_of(p)
+        """p come a berry que segura. False se não há berry ou Unnerve impede (a menos que force)."""
+        it = ITEMS.get(p.item) if p.item else None
         if it is None or not it.is_berry:
             return False
         if not force and self.run_event("try_eat_item", subject=p, relay=True) is False:
@@ -224,10 +254,28 @@ class Battle:
             if fn is not None:
                 fn(self, p)
             p.last_item, p.item, p.item_state = used, "", {}
+            p.ate_berry = True
         finally:
             self._item_lock.discard(id(p))
         self.run_event("eat_item", subject=p, effect=used)
         self.run_event("use_item", subject=p, effect=used)
+        return True
+
+    def eat_stolen_berry(self, eater, berry_id):
+        """`eater` come uma berry que não era sua (Bug Bite, Pluck, Fling): só o efeito da berry."""
+        it = ITEMS.get(berry_id)
+        if it is None or not it.is_berry or eater.fainted:
+            return False
+        self.log(f"{eater.name} comeu {it.name}.")
+        self._item_lock.add(id(eater))
+        try:
+            fn = getattr(it, "on_eat", None)
+            if fn is not None:
+                fn(self, eater)
+            eater.ate_berry = True
+        finally:
+            self._item_lock.discard(id(eater))
+        self.run_event("eat_item", subject=eater, effect=berry_id)
         return True
 
     def request_switch(self, p, kind="choose"):
@@ -887,6 +935,7 @@ class Battle:
         self.run_event("switch_out", subject=p)
         self.run_event("end", subject=p)
         p.volatiles = {}
+        p.ate_berry = False
         p.boosts = {b: 0 for b in BOOSTS}
         p.active_turns = 0
         p.move_actions = 0

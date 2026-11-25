@@ -5,9 +5,9 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 ## Abilities
 
 - Catálogo (Gen 9): **310**
-- Completas: **262**
+- Completas: **263**
 - Implementadas, com parte dependente de outra peça: **3**
-- Faltando: **45**
+- Faltando: **44**
 
 ## Golpes
 
@@ -55,7 +55,6 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Screen Cleaner**
 - **Shields Down**
 - **Stance Change**
-- **Sticky Hold**
 - **Symbiosis**
 - **Tera Shell**
 - **Tera Shift**

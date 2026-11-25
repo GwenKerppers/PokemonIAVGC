@@ -46,6 +46,7 @@ PokemonIAVGC/
         ├── abilities/          # abilities por tema
         ├── items/              # itens por tema (Choice, berries, Life Orb...)
         ├── catalog.py          # leitura de data/catalog/*.json
+        ├── item_moves.py       # golpes que dependem de itens (Knock Off, Trick, Fling...)
         └── coverage.py, move_coverage.py, item_coverage.py   # relatórios do que está implementado
 ```
 

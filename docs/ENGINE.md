@@ -37,7 +37,7 @@ Depois rode `python -m unittest discover -s tests -t .` e `python scripts/covera
   `try_hit`, `set_status`, `try_add_volatile`, `change_boost`, `try_boost`, `modify_boost`,
   `damage`, `immunity`, `modify_move`, `modify_type`, `modify_priority`, `modify_weather_duration`,
   `try_heal`, `modify_stab`, `critical_hit`, `modify_crit_ratio`, `trap_pokemon`, `drag_out`,
-  `modify_weight`, `modify_secondaries`, `try_eat_item`, `modify_terrain_duration`, `modify_side_duration`,
+  `modify_weight`, `modify_secondaries`, `try_eat_item`, `try_take_item`, `modify_terrain_duration`, `modify_side_duration`,
   `fractional_priority`
 - **void**: `switch_in`, `switch_out`, `prepare_hit`, `end`, `faint`, `faint_by`, `field_change`, `residual`,
   `weather`, `damaging_hit`, `after_boost`, `after_set_status`, `after_move`, `update`, `miss`, `eat_item`, `use_item`
@@ -58,7 +58,7 @@ Tudo que tem `pending` aparece no relatório de cobertura, para nada ficar
 `get_weight`, `get_crit_ratio`, `can_crit`, `get_stab`, `add_side_condition`, `faint`.
 
 Itens: `item_of`, `has_item`, `ignoring_item`, `use_item`, `eat_item`, `take_item`, `set_item`, `update`,
-`update_all`, `request_switch` (detalhes em `docs/partes/08-itens.md`).
+`update_all`, `request_switch`, `can_take_item`, `steal_item`, `item_removable`, `consume_item`, `eat_stolen_berry` (detalhes em `docs/partes/08-itens.md`).
 
 ## Executar um golpe
 
@@ -131,7 +131,7 @@ e `TurnResult.winner` dá o vencedor. O histórico (`attacked_by`, `hurt_this_tu
 1. Núcleo + abilities + catálogo/cobertura. **Feito.**
 2. Golpes: cálculo de dano, executor genérico guiado pelos dados e condições de lado. **Feito.**
    Falta: registro de golpes com regra própria (veja `docs/MOVES_COVERAGE.md`).
-3. **(em andamento)** Itens: base pronta e 150 itens (todos os do catálogo Gen 9 que não dependem de espécie/natureza).
-   Faltam golpes e abilities que movem itens (Knock Off, Trick, Fling, Unburden, Pickup...) (`docs/partes/08-itens.md`).
+3. **(em andamento)** Itens: base pronta, 163 itens e os golpes que mexem em item. Faltam as abilities que
+   movem itens (Unburden, Pickup, Pickpocket, Magician...) (`docs/partes/08-itens.md`).
 4. **(em andamento)** Turno completo feito; falta ligar ao `main.py` e substituir o `battle/` antigo.
 5. IA (estado, recompensa e treino).

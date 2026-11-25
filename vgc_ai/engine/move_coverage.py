@@ -49,6 +49,8 @@ SPECIAL_BY_ID = {
     "rapidspin", "defog", "courtchange", "mortalspin", "magneticflux", "gearup", "aromatherapy",
     "healbell", "refresh", "guardswap", "powerswap", "heartswap",
     "skillswap", "roleplay", "entrainment", "simplebeam", "worryseed", "coreenforcer",
+    "thief", "covet", "bugbite", "pluck", "incinerate", "recycle", "poltergeist", "stuffcheeks",
+    "teatime", "belch", "fling",
     "soak", "forestscurse", "trickortreat", "burnup", "doubleshock", "terastarstorm", "terablast",
 }
 

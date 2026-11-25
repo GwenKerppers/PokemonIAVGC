@@ -21,7 +21,7 @@ exatos de cobertura mudam, então confira sempre com os comandos da seção "Ver
 | Catálogo (`data/catalog/*.json`), `build_catalog.py`, leitura de dados | `docs/partes/01-catalogo.md` |
 | Núcleo do motor: `engine/battle.py`, eventos, `modifiers`, `damage`, `typechart`, `pokemon` | `docs/partes/02-nucleo-do-motor.md` |
 | Abilities (`engine/abilities/*`) | `docs/partes/03-abilities.md` |
-| Golpes: `executor`, `special_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
+| Golpes: `executor`, `special_moves`, `item_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
 | Condições de campo, voláteis, turno (`conditions`, `volatiles`, `turn`) | `docs/partes/05-condicoes-e-turno.md` |
 | Itens (`engine/items/*`, `item_of`, `use_item`, `eat_item`, `update`) | `docs/partes/08-itens.md` |
 | Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` |
@@ -96,6 +96,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: base e 150 itens feitos (`docs/partes/08-itens.md`); faltam os golpes/abilities que movem itens (Knock Off, Trick, Fling, Unburden, Pickup...) e os itens que dependem de espécie/natureza.
+3. Itens: base, 163 itens e os golpes que mexem em item (Knock Off, Trick, Fling...) feitos (`docs/partes/08-itens.md`); faltam as abilities que movem itens (Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch) e os itens que dependem de natureza e outras peças.
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

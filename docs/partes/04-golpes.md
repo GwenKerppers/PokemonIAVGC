@@ -11,6 +11,7 @@ Como um golpe é executado: um **executor genérico guiado pelos dados do catál
 | `engine/move.py` | dataclass `Move`, `Move.from_showdown`, `copy()` |
 | `engine/move_coverage.py` | classifica os golpes do catálogo (prontos só com dados / com regra própria / pendentes) |
 | `engine/reflect.py` | Magic Coat e Magic Bounce (golpes com flag `reflectable`) |
+| `engine/item_moves.py` | golpes que dependem de itens (registrados em `special_moves.py` por import no fim do arquivo) |
 | `scripts/moves_report.py` | gera `docs/MOVES_COVERAGE.md` |
 
 ## Fluxo de `use_move` (ordem)
@@ -31,6 +32,7 @@ python scripts/verify.py       # item 5 lista golpes especiais fora do catálogo
 ```
 
 ## Estado e pendências
-Em 2026-11-23: 685 golpes; 534 prontos só com dados; 127 com regra própria; **24 pendentes** (lista em `docs/MOVES_COVERAGE.md`): Judgment, Knock Off, Mimic, Population Bomb, Reflect Type, Retaliate, Sketch, Spite, Struggle, Switcheroo, Tera Starstorm, Tidy Up, Topsy-Turvy, Transform, Trick; Fire/Grass/Water Pledge e Tera Blast (`basePowerCallback`); Fling; Order Up; Dragon Darts; Uproar; Wonder Room.
+Em 2026-11-24: 685 golpes; 524 prontos só com dados; 141 com regra própria; **20 pendentes** (lista em `docs/MOVES_COVERAGE.md`): Judgment, Mimic, Population Bomb, Reflect Type, Retaliate, Sketch, Spite, Struggle, Tera Starstorm, Tidy Up, Topsy-Turvy, Transform; Fire/Grass/Water Pledge e Tera Blast (`basePowerCallback`); Order Up; Dragon Darts; Uproar; Wonder Room.
+Golpes de item feitos em `engine/item_moves.py`: Knock Off, Trick, Switcheroo, Thief, Covet, Bug Bite, Pluck, Incinerate, Recycle, Poltergeist, Stuff Cheeks, Teatime, Belch, Fling (o poder e o efeito vêm de `battle.catalog_items`, carregado com `catalog.load_items()`; sem esse dado o Fling falha).
+Limites conhecidos: Knock Off aplica o +50% como multiplicador direto do poder base (o Showdown encadeia com os outros modificadores de poder); Stuff Cheeks e Belch só falham ao serem usados (ainda não escondem o golpe na lista de escolha do jogador); o Fling com o efeito da berry/ervas cobre Mental Herb e White Herb, mais status/flinch dos dados.
 Em aberto: 21 golpes registrados que não aparecem no catálogo atual (Aromatherapy, Burn Up, Core Enforcer, Frustration, Gear Up, Geomancy, Ice Ball, Magnitude...). Decidir com o dono se ficam ou saem.
-Knock Off, Trick, Switcheroo e Fling já podem ser feitos: a base de itens existe (`battle.take_item`, `set_item`, `item_of`; ver `docs/partes/08-itens.md`).

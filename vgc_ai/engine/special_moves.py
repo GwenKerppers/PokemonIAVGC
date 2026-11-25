@@ -1103,3 +1103,6 @@ class WaterShuriken(MoveHandler):
 class AuraWheel(MoveHandler):
     def on_modify_move(self, battle, attacker, move):
         move.type = "Dark" if attacker.species.endswith("Hangry") else "Electric"
+
+
+from vgc_ai.engine import item_moves  # noqa: E402,F401  (golpes que dependem de itens)
