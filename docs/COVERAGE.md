@@ -5,9 +5,9 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 ## Abilities
 
 - Catálogo (Gen 9): **310**
-- Completas: **263**
+- Completas: **272**
 - Implementadas, com parte dependente de outra peça: **3**
-- Faltando: **44**
+- Faltando: **35**
 
 ## Golpes
 
@@ -25,9 +25,7 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Ball Fetch**
 - **Battle Bond**
 - **Beast Boost**
-- **Cheek Pouch**
 - **Commander**
-- **Cud Chew**
 - **Dark Aura**
 - **Embody Aspect (Cornerstone)**
 - **Embody Aspect (Hearthflame)**
@@ -38,28 +36,21 @@ Gerado por `python scripts/coverage_report.py`. Não edite à mão.
 - **Flower Gift**
 - **Forecast**
 - **Gulp Missile**
-- **Harvest**
 - **Illusion**
 - **Imposter**
-- **Magician**
 - **Mimicry**
 - **Opportunist**
 - **Parental Bond**
 - **Perish Body**
-- **Pickpocket**
-- **Pickup**
 - **Power Construct**
 - **RKS System**
-- **Ripen**
 - **Schooling**
 - **Screen Cleaner**
 - **Shields Down**
 - **Stance Change**
-- **Symbiosis**
 - **Tera Shell**
 - **Tera Shift**
 - **Teraform Zero**
-- **Unburden**
 - **Wandering Spirit**
 - **Wimp Out**
 - **Wonder Guard**

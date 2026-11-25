@@ -29,7 +29,7 @@ EVENT_MODES = {
     "switch_out": "void", "prepare_hit": "void", "side_condition_start": "void",
     "try_move": "relay", "redirect_target": "relay", "before_move": "relay", "disable_move": "relay",
     "after_move": "void", "flinch": "void", "fractional_priority": "relay", "faint": "void", "faint_by": "void", "field_change": "void",
-    "update": "void", "miss": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
+    "update": "void", "miss": "void", "lose_item": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
     "modify_terrain_duration": "relay", "modify_side_duration": "relay",
     "base_power": "chain", "modify_damage": "chain", "accuracy": "chain",
     "modify_atk": "chain", "modify_def": "chain", "modify_spa": "chain",
@@ -187,10 +187,14 @@ class Battle:
         taken, p.item, p.item_state = p.item, "", {}
         if taken:
             self.log(f"{p.name} perdeu {taken}.")
+            self.run_event("lose_item", subject=p, effect=taken)
         return taken
 
     def set_item(self, p, item_id):
+        old = p.item
         p.item, p.item_state = item_id, {}
+        if old and old != item_id:
+            self.run_event("lose_item", subject=p, effect=old)
 
     def consume_item(self, p):
         """Remove o item de p como gasto (last_item, evento use_item), sem executar `on_use`."""
@@ -198,6 +202,7 @@ class Battle:
         if not used:
             return ""
         p.last_item, p.item, p.item_state = used, "", {}
+        p.used_item_this_turn = True
         self.run_event("use_item", subject=p, effect=used)
         return used
 
@@ -234,6 +239,7 @@ class Battle:
             if fn is not None:
                 fn(self, p)
             p.last_item, p.item, p.item_state = used, "", {}
+            p.used_item_this_turn = True
         finally:
             self._item_lock.discard(id(p))
         self.run_event("use_item", subject=p, effect=used)
@@ -255,13 +261,14 @@ class Battle:
                 fn(self, p)
             p.last_item, p.item, p.item_state = used, "", {}
             p.ate_berry = True
+            p.used_item_this_turn = True
         finally:
             self._item_lock.discard(id(p))
-        self.run_event("eat_item", subject=p, effect=used)
+        self.run_event("eat_item", subject=p, effect=used, by="")
         self.run_event("use_item", subject=p, effect=used)
         return True
 
-    def eat_stolen_berry(self, eater, berry_id):
+    def eat_stolen_berry(self, eater, berry_id, by=""):
         """`eater` come uma berry que não era sua (Bug Bite, Pluck, Fling): só o efeito da berry."""
         it = ITEMS.get(berry_id)
         if it is None or not it.is_berry or eater.fainted:
@@ -275,7 +282,7 @@ class Battle:
             eater.ate_berry = True
         finally:
             self._item_lock.discard(id(eater))
-        self.run_event("eat_item", subject=eater, effect=berry_id)
+        self.run_event("eat_item", subject=eater, effect=berry_id, by=by)
         return True
 
     def request_switch(self, p, kind="choose"):
@@ -569,6 +576,7 @@ class Battle:
     def begin_turn(self):
         for p in self.active_pokemon():
             p.moved_this_turn = False
+            p.used_item_this_turn = False
             p.hurt_this_turn = 0
             p.attacked_by = []
         self.turn_moves = []

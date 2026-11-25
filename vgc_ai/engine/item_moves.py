@@ -71,7 +71,7 @@ class BugBite(MoveHandler):
             return
         berry = battle.steal_item(target, attacker, move)
         if berry:
-            battle.eat_stolen_berry(attacker, berry)
+            battle.eat_stolen_berry(attacker, berry, by=move.id)
 
 
 @special_move("Incinerate")
@@ -182,7 +182,7 @@ class Fling(MoveHandler):
             return
         it = ITEMS.get(item)
         if it is not None and it.is_berry:
-            battle.eat_stolen_berry(target, item)
+            battle.eat_stolen_berry(target, item, by="fling")
         elif item == "whiteherb":
             for stat, v in target.boosts.items():
                 if v < 0:

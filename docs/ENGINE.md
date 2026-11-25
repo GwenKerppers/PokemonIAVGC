@@ -40,7 +40,7 @@ Depois rode `python -m unittest discover -s tests -t .` e `python scripts/covera
   `modify_weight`, `modify_secondaries`, `try_eat_item`, `try_take_item`, `modify_terrain_duration`, `modify_side_duration`,
   `fractional_priority`
 - **void**: `switch_in`, `switch_out`, `prepare_hit`, `end`, `faint`, `faint_by`, `field_change`, `residual`,
-  `weather`, `damaging_hit`, `after_boost`, `after_set_status`, `after_move`, `update`, `miss`, `eat_item`, `use_item`
+  `weather`, `damaging_hit`, `after_boost`, `after_set_status`, `after_move`, `update`, `miss`, `lose_item`, `eat_item`, `use_item`
 
 ## Flags de classe (lidas pelo motor)
 
@@ -131,7 +131,7 @@ e `TurnResult.winner` dá o vencedor. O histórico (`attacked_by`, `hurt_this_tu
 1. Núcleo + abilities + catálogo/cobertura. **Feito.**
 2. Golpes: cálculo de dano, executor genérico guiado pelos dados e condições de lado. **Feito.**
    Falta: registro de golpes com regra própria (veja `docs/MOVES_COVERAGE.md`).
-3. **(em andamento)** Itens: base pronta, 163 itens e os golpes que mexem em item. Faltam as abilities que
-   movem itens (Unburden, Pickup, Pickpocket, Magician...) (`docs/partes/08-itens.md`).
+3. **(feita, com poucos itens pendentes)** Itens: base, 163 itens, golpes que mexem em item e abilities de item
+   (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças.
 4. **(em andamento)** Turno completo feito; falta ligar ao `main.py` e substituir o `battle/` antigo.
 5. IA (estado, recompensa e treino).

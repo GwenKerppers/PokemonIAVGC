@@ -57,7 +57,8 @@ def _resist_berry(name, type_):
             if type_ != "Normal" and ctx.type_mod <= 0:      # Chilan não exige super efetivo
                 return
             if ctx.battle.eat_item(d):
-                ctx.chain_modify(2048, 4096)
+                ab = ctx.battle.ability_of(d)
+                ctx.chain_modify(1024 if ab and ab.id == "ripen" else 2048, 4096)
     return _Resist
 
 

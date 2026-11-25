@@ -51,7 +51,9 @@ def _retaliation_berry(name, category):
             if ab and ab.id == "magicguard":
                 return
             if b.eat_item(d):
-                b.damage(atk, atk.max_hp // 8, source=d, effect=self.id, effect_type="item")
+                ab = b.ability_of(d)
+                b.damage(atk, atk.max_hp // (4 if ab and ab.id == "ripen" else 8), source=d,
+                         effect=self.id, effect_type="item")
     return _Retaliate
 
 

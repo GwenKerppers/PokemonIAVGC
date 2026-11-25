@@ -4,7 +4,7 @@
 Cada ability é uma classe com ganchos `on_<evento>`, registrada com `@ability("Nome")`. Ficam em `vgc_ai/engine/abilities/`, divididas por tema.
 
 ## Arquivos (`engine/abilities/`)
-`absorb` · `ally_support` · `boosts` · `contact` · `crit_secondary` · `field` · `kos_and_copies` · `misc` · `power` · `priority_accuracy` · `residual` · `ruin_paradox` · `stats` · `status` · `typechange`
+`absorb` · `ally_support` · `boosts` · `contact` · `crit_secondary` · `field` · `item_use` · `kos_and_copies` · `misc` · `power` · `priority_accuracy` · `residual` · `ruin_paradox` · `stats` · `status` · `typechange`
 
 `__init__.py` importa todos os módulos (isso é o que **registra** as abilities). Módulo novo ⇒ adicionar ao import do `__init__.py`.
 
@@ -36,6 +36,5 @@ python scripts/verify.py              # item 5 lista abilities registradas fora 
 
 ## Estado e pendências
 Números atuais: sempre em `docs/COVERAGE.md` (gerado; o catálogo de abilities vem de `abilities.js`, então a contagem muda ao refazer o catálogo).
-Depende só de golpes/itens e já dá para fazer: Unburden, Pickup, Pickpocket, Magician, Sticky Hold, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch (ver `docs/partes/08-itens.md`).
 Com pendência: Multitype (tipo do Arceus conforme a Plate, fica no montador de times) e Comatose (golpes Sleep Talk/Snore).
-Feitas com a fase de itens: Klutz, Gluttony, Unnerve e As One (bloqueiam berries), Protosynthesis e Quark Drive (Booster Energy).
+Abilities que dependem de item (`abilities/item_use.py`): Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch; mais Klutz, Gluttony, Sticky Hold, Unnerve e As One, Protosynthesis e Quark Drive (Booster Energy). Ver `docs/partes/08-itens.md`.
