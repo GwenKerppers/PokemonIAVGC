@@ -84,8 +84,7 @@ class ReflectType(MoveHandler):
         if species.startswith(("arceus", "silvally")):
             return False
         types = [t for t in target.current_types() if t != "???"]
-        if not types:
+        if not types or not battle.set_types(attacker, types):
             return False
-        attacker.types = list(types)
         battle.log(f"{attacker.name} virou do tipo {'/'.join(types)}.")
         return True

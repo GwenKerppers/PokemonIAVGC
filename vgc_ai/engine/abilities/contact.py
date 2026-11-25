@@ -161,7 +161,7 @@ class SeedSower(AbilityBase):
 class ColorChange(AbilityBase):
     def on_defender_damaging_hit(self, ctx):
         me, m = ctx.defender, ctx.move
-        if not me.fainted and not me.has_type(m.type):
+        if not me.fainted and not me.terastallized and not me.has_type(m.type):
             me.types = [m.type]
             ctx.battle.log(f"{me.name} mudou para o tipo {m.type}.")
 

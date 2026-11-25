@@ -18,6 +18,7 @@ class Action:
     move: object = None
     target: object = None           # alvo escolhido (opcional)
     switch_to: object = None        # reserva que entra (kind == "switch")
+    terastallize: bool = False      # terastalizar antes de agir (kind == "move")
 
 
 @dataclass
@@ -74,6 +75,7 @@ def run_turn(battle, actions, choose_replacement=None):
 
     battle.turn_queue = order_actions(battle, actions)
     result = TurnResult()
+    tera_done = False
     i = 0
     while i < len(battle.turn_queue):
         battle.turn_index = i
@@ -88,6 +90,9 @@ def run_turn(battle, actions, choose_replacement=None):
                 battle.switch_out(p, replacement=act.switch_to)
             result.results.append((act, None))
             continue
+        if not tera_done:                              # depois das trocas e antes do 1º golpe
+            tera_done = True
+            _terastallize_actions(battle, actions)
         move = act.move
         forced = battle.forced_move(p)
         if forced:
@@ -106,6 +111,14 @@ def run_turn(battle, actions, choose_replacement=None):
     result.winner = battle.winner()
     battle.current_actions, battle.turn_pending, battle.turn_queue = {}, set(), []
     return result
+
+
+def _terastallize_actions(battle, actions):
+    """Terastaliza, em ordem de Speed, quem pediu (uma vez por lado e por batalha)."""
+    wanting = [a.pokemon for a in actions if a.kind == "move" and a.terastallize]
+    for p in sorted(wanting, key=lambda q: -battle.get_stat(q, "spe")):
+        if not p.fainted and p in battle.active_pokemon():
+            battle.terastallize(p)
 
 
 def _after_move_switches(battle, p, res, choose):

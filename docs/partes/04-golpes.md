@@ -34,11 +34,12 @@ python scripts/verify.py       # item 5 lista golpes especiais fora do catálogo
 ```
 
 ## Estado e pendências
-Em 2026-11-24: 685 golpes; 525 prontos só com dados; 153 com regra própria; **7 pendentes** (lista em `docs/MOVES_COVERAGE.md`):
+Em 2026-11-24: 685 golpes; 525 prontos só com dados; 155 com regra própria; **5 pendentes** (lista em `docs/MOVES_COVERAGE.md`):
 - Fire/Grass/Water Pledge: o combo em duplas precisa reordenar a fila do turno (o golpe do aliado entra junto).
-- Tera Blast e Tera Starstorm: o motor ainda não tem Terastalização.
 - Order Up: depende da ability Commander.
 - Dragon Darts: o `smartTarget` (um acerto em cada adversário, sem redução de golpe em área) ainda não existe no executor.
+
+Tera Blast (tipo Tera e o maior entre Atk e Sp. Atk) e Tera Starstorm (Stellar só para Terapagos-Stellar; super efetivo contra Terastalizado) estão em `situational_moves.py`. Tera Blast não tem a versão Stellar (100 de poder, baixa Atk/Sp. Atk).
 
 Golpes de item feitos em `engine/item_moves.py`: Knock Off, Trick, Switcheroo, Thief, Covet, Bug Bite, Pluck, Incinerate, Recycle, Poltergeist, Stuff Cheeks, Teatime, Belch, Fling (o poder e o efeito vêm de `battle.catalog_items`, carregado com `catalog.load_items()`; sem esse dado o Fling falha).
 

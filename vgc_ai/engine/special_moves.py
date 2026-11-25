@@ -632,7 +632,7 @@ class Refresh(MoveHandler):
 def _set_type(types, only_add=False, name=""):
     class _H(MoveHandler):
         def on_hit(self, battle, attacker, target, move):
-            if target.fainted:
+            if target.fainted or target.terastallized:
                 return False
             if only_add:
                 if any(t in target.types for t in types):

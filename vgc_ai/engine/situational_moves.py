@@ -117,3 +117,29 @@ class Uproar(ConditionBase):
         p = ctx.subject
         if p.last_move == "struggle":
             p.volatiles.pop("uproar", None)
+
+
+def _stronger_side(battle, attacker):
+    """'Physical' se o Atk (com estágios) supera o Sp. Atk, senão 'Special'."""
+    return "Physical" if battle.get_stat(attacker, "atk") > battle.get_stat(attacker, "spa") else "Special"
+
+
+@special_move("Tera Blast")
+class TeraBlast(MoveHandler):
+    """Terastalizado: vira do tipo Tera e usa o maior entre Atk e Sp. Atk. (Stellar não existe aqui.)"""
+
+    def on_modify_move(self, battle, attacker, move):
+        if attacker.terastallized:
+            move.type = attacker.terastallized
+            move.category = _stronger_side(battle, attacker)
+
+
+@special_move("Tera Starstorm")
+class TeraStarstorm(MoveHandler):
+    """Terapagos-Stellar: golpe Stellar em todos os adversários; super efetivo contra quem terastalizou."""
+
+    def on_modify_move(self, battle, attacker, move):
+        if attacker.species.lower().startswith("terapagos-stellar"):
+            move.type = "Stellar"
+            move.target = "allAdjacentFoes"
+            move.category = _stronger_side(battle, attacker)

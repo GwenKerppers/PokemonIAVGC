@@ -29,7 +29,7 @@ EVENT_MODES = {
     "switch_out": "void", "prepare_hit": "void", "side_condition_start": "void",
     "try_move": "relay", "redirect_target": "relay", "before_move": "relay", "disable_move": "relay",
     "after_move": "void", "flinch": "void", "fractional_priority": "relay", "faint": "void", "faint_by": "void", "field_change": "void",
-    "update": "void", "miss": "void", "lose_item": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
+    "update": "void", "terastallize": "void", "miss": "void", "lose_item": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
     "modify_terrain_duration": "relay", "modify_side_duration": "relay",
     "base_power": "chain", "modify_damage": "chain", "accuracy": "chain",
     "modify_atk": "chain", "modify_def": "chain", "modify_spa": "chain",
@@ -80,6 +80,7 @@ class Side:
         self.slot_conditions = {}            # (slot, id) -> estado (Wish, Future Sight...)
         self.fainted_this_turn = False       # algum Pokémon do lado desmaiou neste turno
         self.fainted_last_turn = False       # ... no turno anterior (Retaliate)
+        self.tera_used = False               # o lado já terastalizou (uma vez por batalha)
         self.active = team[:active_count]
         for p in team:
             p.side = self
@@ -512,6 +513,8 @@ class Battle:
 
         Considera: Terra x flutuação, Scrappy/Mind's Eye contra Fantasma e Delta Stream.
         """
+        if move_type == "Stellar":                     # Stellar: super efetivo contra quem terastalizou
+            return 2.0 if defender.terastallized else 1.0
         status_move = move is not None and move.category == "Status"
         ignore_ground = move is not None and move.ignore_immunity
         if move_type == "Ground" and not ignore_ground \
@@ -643,10 +646,46 @@ class Battle:
                               move=move, relay=True) is not False
 
     def get_stab(self, attacker, move):
-        if move.type not in attacker.types:
+        tera = attacker.terastallized
+        if tera:
+            # Tera: o tipo Tera e os tipos originais dão STAB; os dois juntos dão 2x
+            if move.type == tera and move.type in attacker.base_types:
+                base = 2.0
+            elif move.type == tera or move.type in attacker.base_types:
+                base = 1.5
+            else:
+                return 1.0
+        elif move.type in attacker.types:
+            base = 1.5
+        else:
             return 1.0
         return self.run_event("modify_stab", subject=attacker, attacker=attacker,
-                              move=move, relay=1.5)
+                              move=move, relay=base)
+
+    # ------------------------------------------------------------------- terastalização
+    def set_types(self, p, types):
+        """Muda os tipos de p (Soak, Reflect Type, Protean...). Falha se já terastalizou."""
+        if p.terastallized:
+            return False
+        p.types = list(types)
+        return True
+
+    def can_terastallize(self, p):
+        """O Pokémon tem tipo Tera, ainda não terastalizou e o lado ainda não usou a Tera."""
+        side = p.side
+        return bool(p.tera_type) and p.tera_type != "Stellar" and not p.terastallized \
+            and not p.fainted and side is not None and not side.tera_used
+
+    def terastallize(self, p):
+        """p vira do tipo Tera (só ele, para defesa); os tipos originais continuam dando STAB."""
+        if not self.can_terastallize(p):
+            return False
+        p.terastallized = p.tera_type
+        p.types = [p.tera_type]
+        p.side.tera_used = True
+        self.log(f"{p.name} terastalizou em {p.tera_type}!")
+        self.run_event("terastallize", subject=p)
+        return True
 
     def add_side_condition(self, side, cond, source=None, max_layers=None, duration=None):
         max_layers = max_layers or MAX_LAYERS.get(cond, 1)
@@ -950,12 +989,12 @@ class Battle:
             p.transform_backup = None
         if p.base_moves is not None:
             p.moves, p.base_moves = p.base_moves, None
-        p.types = list(p.base_types)
+        p.types = [p.terastallized] if p.terastallized else list(p.base_types)
 
     def transform_into(self, p, t):
         """p vira uma cópia de t (espécie, stats exceto HP, tipos, ability, estágios, golpes com 5 PP)."""
         if p.fainted or t.fainted or p is t or p.transform_backup or t.transform_backup \
-                or "substitute" in t.volatiles:
+                or p.terastallized or "substitute" in t.volatiles:
             return False
         p.transform_backup = {
             "species": p.species, "weight": p.weight, "base_stats": p.base_stats,

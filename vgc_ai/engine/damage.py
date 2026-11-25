@@ -26,6 +26,10 @@ def calc_damage(battle, attacker, defender, move, *, crit=False, spread=False):
     bp = battle.run_event("base_power", attacker=attacker, defender=defender,
                           move=move, relay=base_bp)
     bp = max(1, bp)
+    if attacker.terastallized and move.type == attacker.terastallized and bp < 60 \
+            and move.priority <= 0 and not move.multihit \
+            and not (handler is not None and hasattr(handler, "base_power")):
+        bp = 60                                         # Tera: golpes fracos do tipo Tera valem 60
 
     physical = move.category == "Physical"
     atk_stat = move.override_offensive_stat or ("atk" if physical else "spa")

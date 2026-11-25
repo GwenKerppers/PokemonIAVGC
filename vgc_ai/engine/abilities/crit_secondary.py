@@ -30,7 +30,7 @@ class SuperLuck(AbilityBase):
 @ability("Adaptability")
 class Adaptability(AbilityBase):
     def on_modify_stab(self, ctx):
-        return 2
+        return 2.25 if ctx.relay == 2 else 2          # Tera + tipo original: 2,25x
 
 
 @ability("Serene Grace")
@@ -190,7 +190,7 @@ def _protean(name):
 
         def on_prepare_hit(self, ctx):
             p, m = ctx.subject, ctx.move
-            if p.ability_state.get("protean") or not m.type:
+            if p.ability_state.get("protean") or not m.type or p.terastallized:
                 return
             if p.types != [m.type]:
                 p.types = [m.type]

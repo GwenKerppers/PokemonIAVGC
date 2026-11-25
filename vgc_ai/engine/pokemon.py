@@ -16,6 +16,8 @@ class BattlePokemon:
         self.types = [t.capitalize() for t in types]
         self.base_types = list(self.types)    # tipos originais (voltam ao sair de campo)
         self.base_moves = None                # golpes originais enquanto Mimic mudou algum slot
+        self.tera_type = None                 # tipo Tera escolhido no time (None = sem Tera)
+        self.terastallized = None             # tipo Tera ativo (None = ainda não terastalizou)
         self.transform_backup = None          # estado original enquanto está sob Transform
         self.stats = dict(stats)              # hp, atk, def, spa, spd, spe (finais)
         self.max_hp = self.stats["hp"]
