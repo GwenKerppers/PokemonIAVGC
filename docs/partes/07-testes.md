@@ -11,6 +11,7 @@ Testes automatizados (`unittest`, sem dependências extras) do motor novo. Rodam
 | `test_catalog.py` | leitura do catálogo, `is_current`, cobertura de abilities |
 | `test_abilities.py`, `test_abilities2.py` | abilities (dois arquivos, em duas levas de implementação) |
 | `test_items.py` | 1º lote de itens: acesso (Klutz/Embargo/Magic Room), Choice lock, poder, recuperação, berries, defesa, campo, Booster Energy, cobertura |
+| `test_copy_moves.py` | Mimic, Sketch, Transform, Imposter, Reflect Type, Struggle, Retaliate, Spite, Topsy-Turvy, Tidy Up, Population Bomb, Uproar, Judgment |
 | `test_item_abilities.py` | abilities que reagem a itens (Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch) |
 | `test_item_moves.py` | golpes que dependem de itens (Knock Off, Trick, Thief, Bug Bite, Fling, Recycle, Belch...) e itens de espécie |
 | `test_items_triggers.py` | 2º lote: status, gatilhos de golpe/estágio/campo, Eject Button/Pack e Red Card, itens de poder, berries especiais, Power Herb |
@@ -43,7 +44,7 @@ python -m unittest discover -s tests -t .      # tudo
 python -m unittest tests.test_turn -v          # um arquivo
 python scripts/verify.py
 ```
-Em 2026-11-24: 478 testes, todos passando (abilities 116, item_abilities 25, items 57, moves 49, items_triggers 42, volatiles 41, item_moves 36, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
+Em 2026-11-24: 503 testes, todos passando (abilities 116, copy_moves 26, item_abilities 25, items 57, moves 49, items_triggers 42, volatiles 41, item_moves 36, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
 Nos testes de dano use atacante de tipo diferente do golpe (ex.: `types=("Water",)` com golpe Normal) para não somar STAB; `mk()` usa Normal por padrão.
 
 ## Estado e pendências

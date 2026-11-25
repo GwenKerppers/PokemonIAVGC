@@ -14,6 +14,9 @@ class BattlePokemon:
         self.base_stats = dict(base_stats or {})   # stats base da espécie (Beat Up usa o Atk)
         self.pending_carry = None             # o que Baton Pass/Shed Tail passam ao reserva
         self.types = [t.capitalize() for t in types]
+        self.base_types = list(self.types)    # tipos originais (voltam ao sair de campo)
+        self.base_moves = None                # golpes originais enquanto Mimic mudou algum slot
+        self.transform_backup = None          # estado original enquanto está sob Transform
         self.stats = dict(stats)              # hp, atk, def, spa, spd, spe (finais)
         self.max_hp = self.stats["hp"]
         self.hp = self.max_hp

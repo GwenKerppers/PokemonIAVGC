@@ -11,7 +11,9 @@ Como um golpe é executado: um **executor genérico guiado pelos dados do catál
 | `engine/move.py` | dataclass `Move`, `Move.from_showdown`, `copy()` |
 | `engine/move_coverage.py` | classifica os golpes do catálogo (prontos só com dados / com regra própria / pendentes) |
 | `engine/reflect.py` | Magic Coat e Magic Bounce (golpes com flag `reflectable`) |
-| `engine/item_moves.py` | golpes que dependem de itens (registrados em `special_moves.py` por import no fim do arquivo) |
+| `engine/item_moves.py` | golpes que dependem de itens (Knock Off, Trick, Fling...) e Judgment; registrados em `special_moves.py` por import no fim do arquivo |
+| `engine/copy_moves.py` | Mimic, Sketch, Transform, Reflect Type (usam `Battle.transform_into` / `revert_forms`) |
+| `engine/situational_moves.py` | Struggle, Retaliate, Spite, Topsy-Turvy, Tidy Up, Population Bomb, Uproar (+ a condição `uproar`) |
 | `scripts/moves_report.py` | gera `docs/MOVES_COVERAGE.md` |
 
 ## Fluxo de `use_move` (ordem)
@@ -32,7 +34,21 @@ python scripts/verify.py       # item 5 lista golpes especiais fora do catálogo
 ```
 
 ## Estado e pendências
-Em 2026-11-24: 685 golpes; 524 prontos só com dados; 141 com regra própria; **20 pendentes** (lista em `docs/MOVES_COVERAGE.md`): Judgment, Mimic, Population Bomb, Reflect Type, Retaliate, Sketch, Spite, Struggle, Tera Starstorm, Tidy Up, Topsy-Turvy, Transform; Fire/Grass/Water Pledge e Tera Blast (`basePowerCallback`); Order Up; Dragon Darts; Uproar; Wonder Room.
+Em 2026-11-24: 685 golpes; 525 prontos só com dados; 153 com regra própria; **7 pendentes** (lista em `docs/MOVES_COVERAGE.md`):
+- Fire/Grass/Water Pledge: o combo em duplas precisa reordenar a fila do turno (o golpe do aliado entra junto).
+- Tera Blast e Tera Starstorm: o motor ainda não tem Terastalização.
+- Order Up: depende da ability Commander.
+- Dragon Darts: o `smartTarget` (um acerto em cada adversário, sem redução de golpe em área) ainda não existe no executor.
+
 Golpes de item feitos em `engine/item_moves.py`: Knock Off, Trick, Switcheroo, Thief, Covet, Bug Bite, Pluck, Incinerate, Recycle, Poltergeist, Stuff Cheeks, Teatime, Belch, Fling (o poder e o efeito vêm de `battle.catalog_items`, carregado com `catalog.load_items()`; sem esse dado o Fling falha).
-Limites conhecidos: Knock Off aplica o +50% como multiplicador direto do poder base (o Showdown encadeia com os outros modificadores de poder); Stuff Cheeks e Belch só falham ao serem usados (ainda não escondem o golpe na lista de escolha do jogador); o Fling com o efeito da berry/ervas cobre Mental Herb e White Herb, mais status/flinch dos dados.
+
+Aproximações e limites conhecidos (conferir contra o Showdown quando houver internet):
+- Knock Off aplica o +50% como multiplicador direto do poder base (o Showdown encadeia com os outros modificadores de poder); Retaliate dobra o poder do mesmo jeito.
+- Stuff Cheeks e Belch só falham ao serem usados (ainda não somem da lista de escolha do jogador).
+- Fling cobre berries, Mental Herb, White Herb e os status/flinch dos dados.
+- Population Bomb com Loaded Dice: 4 a 10 acertos sem checar precisão a cada golpe (regra assumida).
+- Uproar: acorda quem está dormindo ao começar, bloqueia sono e trava o golpe por 3 turnos; não modela Throat Chop.
+- Mimic copia com o PP base do golpe; Sketch é permanente; os dois falham sob Transform. Reflect Type não considera Terastalização.
+- Judgment só usa o tipo da Plate; Multi-Attack/Techno Blast (Memory/Drive) dependem de itens que ainda não existem.
+- Tipos, golpes (Mimic) e Transform voltam ao normal ao sair de campo (`Battle.revert_forms`).
 Em aberto: 21 golpes registrados que não aparecem no catálogo atual (Aromatherapy, Burn Up, Core Enforcer, Frustration, Gear Up, Geomancy, Ice Ball, Magnitude...). Decidir com o dono se ficam ou saem.

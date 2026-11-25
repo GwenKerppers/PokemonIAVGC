@@ -19,6 +19,7 @@ O estado da batalha, o despacho de eventos e as primitivas (`boost`, `heal`, `da
 - O prefixo do método define quem recebe: `on_X`, `on_attacker_X`, `on_defender_X`, `on_attacker_ally_X`, `on_defender_ally_X`, `on_foe_X`, `on_ally_X`, `on_any_X` (tabela completa em `docs/ENGINE.md`).
 - `run_event` percorre quatro fases: abilities, **itens**, condições do Pokémon (voláteis/status) e campo/lado. `CONDITIONS_FIRST = {"try_hit"}` faz Protect e guardas valerem **antes** das absorções de ability.
 - `battle.weather()` devolve o clima **efetivo**: Cloud Nine/Air Lock (`suppresses_weather`) o anulam; `battle.field_weather` é o clima bruto.
+- `Battle.transform_into(p, alvo)` copia espécie, stats (menos HP), tipos, ability, estágios e golpes (5 PP); `Battle.revert_forms(p)` desfaz Transform, Mimic e mudanças de tipo ao sair de campo. `Side.fainted_last_turn` (Retaliate) é atualizado em `begin_turn`.
 - RNG é injetável (`Battle(..., rng=...)`), o que permite testes determinísticos (`FixedRng`).
 
 ## Regras

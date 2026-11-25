@@ -265,3 +265,20 @@ class HungerSwitch(AbilityBase):
         p = ctx.subject
         if p.species.startswith("Morpeko") and not p.fainted:
             p.species = "Morpeko" if p.species == "Morpeko-Hangry" else "Morpeko-Hangry"
+
+
+@ability("Imposter")
+class Imposter(AbilityBase):
+    """Ao entrar em campo, vira uma cópia do Pokémon à sua frente (ver Battle.transform_into)."""
+
+    def on_switch_in(self, ctx):
+        b, p = ctx.battle, ctx.subject
+        if p.transform_backup or p.side is None:
+            return
+        foe = b.sides[1 - b.sides.index(p.side)]
+        if p not in p.side.active:
+            return
+        pos = p.side.active.index(p)
+        opposite = foe.active[len(foe.active) - 1 - pos] if foe.active else None
+        if opposite is not None and not opposite.fainted:
+            b.transform_into(p, opposite)

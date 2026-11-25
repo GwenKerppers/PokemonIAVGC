@@ -1106,3 +1106,4 @@ class AuraWheel(MoveHandler):
 
 
 from vgc_ai.engine import item_moves  # noqa: E402,F401  (golpes que dependem de itens)
+from vgc_ai.engine import copy_moves, situational_moves  # noqa: E402,F401  (Mimic, Transform, Spite...)

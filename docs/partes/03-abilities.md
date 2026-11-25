@@ -37,4 +37,5 @@ python scripts/verify.py              # item 5 lista abilities registradas fora 
 ## Estado e pendências
 Números atuais: sempre em `docs/COVERAGE.md` (gerado; o catálogo de abilities vem de `abilities.js`, então a contagem muda ao refazer o catálogo).
 Com pendência: Multitype (tipo do Arceus conforme a Plate, fica no montador de times) e Comatose (golpes Sleep Talk/Snore).
+Imposter (em `kos_and_copies.py`) usa `Battle.transform_into` ao entrar em campo (Pokémon à frente; em duplas, o da posição oposta).
 Abilities que dependem de item (`abilities/item_use.py`): Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch; mais Klutz, Gluttony, Sticky Hold, Unnerve e As One, Protosynthesis e Quark Drive (Booster Energy). Ver `docs/partes/08-itens.md`.

@@ -21,7 +21,7 @@ exatos de cobertura mudam, então confira sempre com os comandos da seção "Ver
 | Catálogo (`data/catalog/*.json`), `build_catalog.py`, leitura de dados | `docs/partes/01-catalogo.md` |
 | Núcleo do motor: `engine/battle.py`, eventos, `modifiers`, `damage`, `typechart`, `pokemon` | `docs/partes/02-nucleo-do-motor.md` |
 | Abilities (`engine/abilities/*`) | `docs/partes/03-abilities.md` |
-| Golpes: `executor`, `special_moves`, `item_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
+| Golpes: `executor`, `special_moves`, `item_moves`, `copy_moves`, `situational_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
 | Condições de campo, voláteis, turno (`conditions`, `volatiles`, `turn`) | `docs/partes/05-condicoes-e-turno.md` |
 | Itens (`engine/items/*`, `item_of`, `use_item`, `eat_item`, `update`) | `docs/partes/08-itens.md` |
 | Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` |
@@ -96,6 +96,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Próximo foco do motor: os golpes e abilities pendentes (`docs/MOVES_COVERAGE.md`, `docs/COVERAGE.md`).
+3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Golpes: só 7 pendentes (Pledges, Tera Blast/Starstorm, Order Up, Dragon Darts). Próximo foco do motor: esses golpes e as abilities pendentes (`docs/MOVES_COVERAGE.md`, `docs/COVERAGE.md`).
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

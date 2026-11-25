@@ -78,6 +78,8 @@ class Side:
         self.team = team
         self.conditions = {}
         self.slot_conditions = {}            # (slot, id) -> estado (Wish, Future Sight...)
+        self.fainted_this_turn = False       # algum Pokémon do lado desmaiou neste turno
+        self.fainted_last_turn = False       # ... no turno anterior (Retaliate)
         self.active = team[:active_count]
         for p in team:
             p.side = self
@@ -574,6 +576,8 @@ class Battle:
 
     # ------------------------------------------------------------ turno e histórico
     def begin_turn(self):
+        for side in self.sides:
+            side.fainted_last_turn, side.fainted_this_turn = side.fainted_this_turn, False
         for p in self.active_pokemon():
             p.moved_this_turn = False
             p.used_item_this_turn = False
@@ -763,6 +767,8 @@ class Battle:
     def faint(self, p, source=None, effect_type=""):
         p.hp = 0
         p.fainted = True
+        if p.side is not None:
+            p.side.fainted_this_turn = True
         self.log(f"{p.name} desmaiou!")
         self.run_event("faint", subject=p)
         if source is not None and source is not p and effect_type == "move":
@@ -856,7 +862,7 @@ class Battle:
 
     def forced_move(self, p):
         """Id do golpe que p é obrigado a usar (Encore, Outrage...), ou None."""
-        for vid in ("encore", "lockedmove", "rollout", "twoturnmove"):
+        for vid in ("encore", "lockedmove", "uproar", "rollout", "twoturnmove"):
             st = p.volatiles.get(vid)
             if st and st.get("move"):
                 return st["move"]
@@ -935,6 +941,44 @@ class Battle:
                 del side.slot_conditions[(slot, cid)]
                 self.log(f"{p.name} foi restaurado ({cid}).")
 
+    def revert_forms(self, p):
+        """Desfaz Transform, Mimic e mudanças de tipo quando o Pokémon sai de campo."""
+        bk = p.transform_backup
+        if bk:
+            for key, value in bk.items():
+                setattr(p, key, value)
+            p.transform_backup = None
+        if p.base_moves is not None:
+            p.moves, p.base_moves = p.base_moves, None
+        p.types = list(p.base_types)
+
+    def transform_into(self, p, t):
+        """p vira uma cópia de t (espécie, stats exceto HP, tipos, ability, estágios, golpes com 5 PP)."""
+        if p.fainted or t.fainted or p is t or p.transform_backup or t.transform_backup \
+                or "substitute" in t.volatiles:
+            return False
+        p.transform_backup = {
+            "species": p.species, "weight": p.weight, "base_stats": p.base_stats,
+            "stats": dict(p.stats), "ability": p.ability, "moves": p.moves, "pp": dict(p.pp),
+            "ability_state": p.ability_state, "boosts": dict(p.boosts),
+        }
+        p.species, p.weight = t.species, t.weight
+        p.base_stats = dict(t.base_stats)
+        for stat in ("atk", "def", "spa", "spd", "spe"):
+            p.stats[stat] = t.stats[stat]
+        p.types = list(t.types)
+        p.ability, p.ability_state = t.ability, {}
+        p.boosts = dict(t.boosts)
+        moves, p.pp = [], {}
+        for m in t.moves:
+            mv = m.copy()
+            mv.pp = min(5, m.pp)
+            moves.append(mv)
+            p.pp[mv.id] = mv.pp
+        p.moves = moves
+        self.log(f"{p.name} se transformou em {t.species}.")
+        return True
+
     def switch_out(self, p, replacement=None, carry=None):
         """Tira p de campo (e coloca `replacement` no lugar, se houver).
 
@@ -944,6 +988,7 @@ class Battle:
         self.run_event("end", subject=p)
         p.volatiles = {}
         p.ate_berry = False
+        self.revert_forms(p)
         p.boosts = {b: 0 for b in BOOSTS}
         p.active_turns = 0
         p.move_actions = 0

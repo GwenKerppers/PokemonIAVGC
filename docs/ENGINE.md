@@ -58,7 +58,7 @@ Tudo que tem `pending` aparece no relatório de cobertura, para nada ficar
 `get_weight`, `get_crit_ratio`, `can_crit`, `get_stab`, `add_side_condition`, `faint`.
 
 Itens: `item_of`, `has_item`, `ignoring_item`, `use_item`, `eat_item`, `take_item`, `set_item`, `update`,
-`update_all`, `request_switch`, `can_take_item`, `steal_item`, `item_removable`, `consume_item`, `eat_stolen_berry` (detalhes em `docs/partes/08-itens.md`).
+`update_all`, `request_switch`, `can_take_item`, `steal_item`, `item_removable`, `consume_item`, `eat_stolen_berry`, `transform_into`, `revert_forms` (detalhes em `docs/partes/08-itens.md`).
 
 ## Executar um golpe
 

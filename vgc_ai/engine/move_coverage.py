@@ -24,7 +24,7 @@ DESCRIPTIVE_KEYS = {
 
 # condições resolvidas pelo próprio núcleo (sem objeto em CONDITIONS)
 CORE_CONDITIONS = {"tailwind", "safeguard", "gravity", "trickroom", "fairylock", "echoedvoice",
-                   "magicroom"}   # Magic Room: o motor de itens deve consultar pseudo_weather
+                   "magicroom", "wonderroom"}   # Magic/Wonder Room: o núcleo consulta pseudo_weather
 
 # golpes que dependem de regra própria mesmo quando os dados não mostram (lista manual;
 # o catálogo JSON não traz as funções do Showdown)
@@ -76,6 +76,7 @@ def _condition_refs(raw):
 
 def classify_moves(moves, conditions=None, specials=None):
     """moves: dict id -> dados do Showdown. Retorna o que está pronto e o que falta (com motivos)."""
+    from vgc_ai.engine import special_moves as _special  # noqa: F401  (registra golpes e condições deles)
     if conditions is None:
         from vgc_ai.engine import volatiles  # noqa: F401  (registra os voláteis)
         from vgc_ai.engine.conditions import CONDITIONS

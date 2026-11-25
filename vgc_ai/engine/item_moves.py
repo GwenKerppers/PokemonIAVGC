@@ -194,3 +194,22 @@ class Fling(MoveHandler):
             battle.set_status(target, data["status"], source=attacker, effect="fling", move=move)
         if data.get("volatileStatus"):
             battle.add_volatile(target, data["volatileStatus"], source=attacker, effect="fling", move=move)
+
+
+_PLATE_TYPES = {
+    "flameplate": "Fire", "splashplate": "Water", "zapplate": "Electric", "meadowplate": "Grass",
+    "icicleplate": "Ice", "fistplate": "Fighting", "toxicplate": "Poison", "earthplate": "Ground",
+    "skyplate": "Flying", "mindplate": "Psychic", "insectplate": "Bug", "stoneplate": "Rock",
+    "spookyplate": "Ghost", "dracoplate": "Dragon", "dreadplate": "Dark", "ironplate": "Steel",
+    "pixieplate": "Fairy",
+}
+
+
+@special_move("Judgment")
+class Judgment(MoveHandler):
+    """O tipo vem da Plate que o usuário segura (se o item funciona)."""
+
+    def on_modify_move(self, battle, attacker, move):
+        it = battle.item_of(attacker)
+        if it is not None and it.id in _PLATE_TYPES:
+            move.type = _PLATE_TYPES[it.id]
