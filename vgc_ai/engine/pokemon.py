@@ -7,11 +7,15 @@ BOOSTS = STATS + ("accuracy", "evasion")
 
 class BattlePokemon:
     def __init__(self, name, types, stats, *, level=50, ability="", item="",
-                 moves=None, gender="N", species=None, weight=100, base_stats=None):
+                 moves=None, gender="N", species=None, weight=100, base_stats=None,
+                 ivs=None, evs=None, nature=None):
         self.name = name
         self.species = species or name
         self.weight = weight                  # em hectogramas
         self.base_stats = dict(base_stats or {})   # stats base da espécie (Beat Up usa o Atk)
+        self.ivs = dict(ivs) if ivs else None      # usados por recalc_stats (mudança de forma)
+        self.evs = dict(evs) if evs else None
+        self.nature = nature
         self.pending_carry = None             # o que Baton Pass/Shed Tail passam ao reserva
         self.types = [t.capitalize() for t in types]
         self.base_types = list(self.types)    # tipos originais (voltam ao sair de campo)
@@ -63,6 +67,22 @@ class BattlePokemon:
     @property
     def hp_fraction(self):
         return self.hp / self.max_hp
+
+    def recalc_stats(self, base_stats, *, hp=False):
+        """Recalcula os stats com novos stats base (mudança de forma), mantendo IV/EV/natureza/nível.
+
+        O HP máximo só muda com `hp=True` (o HP atual acompanha a proporção). Sem IV/EV/natureza
+        guardados usa IV 31, EV 0 e natureza neutra.
+        """
+        from vgc_ai.engine.stats import BATTLE_STATS, compute_stats
+        new = compute_stats(base_stats, self.ivs, self.evs, self.nature or "Hardy", self.level)
+        for s in BATTLE_STATS:
+            self.stats[s] = new[s]
+        if hp and new["hp"] != self.max_hp:
+            scaled = max(1, self.hp * new["hp"] // self.max_hp) if self.hp else 0
+            self.stats["hp"] = self.max_hp = new["hp"]
+            self.hp = scaled
+        self.base_stats = dict(base_stats)
 
     def __repr__(self):
         return f"<{self.name} {self.hp}/{self.max_hp}>"

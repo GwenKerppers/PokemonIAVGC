@@ -46,6 +46,7 @@ PokemonIAVGC/
         ├── abilities/          # abilities por tema
         ├── items/              # itens por tema (Choice, berries, Life Orb...)
         ├── catalog.py          # leitura de data/catalog/*.json
+        ├── stats.py            # fórmula dos stats e naturezas (compute_stats)
         ├── item_moves.py       # golpes que dependem de itens (Knock Off, Trick, Fling...)
         ├── copy_moves.py       # Mimic, Sketch, Transform, Reflect Type
         ├── situational_moves.py # Struggle, Retaliate, Spite, Tidy Up, Uproar...

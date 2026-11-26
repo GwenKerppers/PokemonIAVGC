@@ -24,7 +24,7 @@ exatos de cobertura mudam, então confira sempre com os comandos da seção "Ver
 | Golpes: `executor`, `special_moves`, `item_moves`, `copy_moves`, `situational_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
 | Condições de campo, voláteis, turno (`conditions`, `volatiles`, `turn`) | `docs/partes/05-condicoes-e-turno.md` |
 | Itens (`engine/items/*`, `item_of`, `use_item`, `eat_item`, `update`) | `docs/partes/08-itens.md` |
-| Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` |
+| Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` e o plano em `docs/partes/09-fase4-ligacao.md` |
 | Escrever/rodar testes | `docs/partes/07-testes.md` |
 | Referência técnica geral do motor | `docs/ENGINE.md` |
 | O que falta implementar | `docs/COVERAGE.md` (abilities), `docs/MOVES_COVERAGE.md` (golpes), `docs/ITEMS_COVERAGE.md` (itens) — **gerados, não editar** |
@@ -96,6 +96,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: essas pendências ou a fase 4 (ligar o motor ao `main.py`).
+3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: a fase 4 (plano em `docs/partes/09-fase4-ligacao.md`; passo 1 feito, o resto aguarda as decisões do dono) ou essas pendências.
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

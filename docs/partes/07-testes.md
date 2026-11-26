@@ -11,6 +11,7 @@ Testes automatizados (`unittest`, sem dependências extras) do motor novo. Rodam
 | `test_catalog.py` | leitura do catálogo, `is_current`, cobertura de abilities |
 | `test_abilities.py`, `test_abilities2.py` | abilities (dois arquivos, em duas levas de implementação) |
 | `test_items.py` | 1º lote de itens: acesso (Klutz/Embargo/Magic Room), Choice lock, poder, recuperação, berries, defesa, campo, Booster Energy, cobertura |
+| `test_stats.py` | fórmula de stats (valores conhecidos do Showdown), tabela de naturezas, validação de IV/EV, `recalc_stats` |
 | `test_commander_illusion.py` | Commander + Order Up, Opportunist, Mirror Herb, Illusion, Comatose |
 | `test_tera.py` | Terastalização: estado, STAB, defesa, piso de 60, ordem do turno, tipos que não mudam, Tera Blast/Starstorm, Teraform Zero, Embody Aspect |
 | `test_copy_moves.py` | Mimic, Sketch, Transform, Imposter, Reflect Type, Struggle, Retaliate, Spite, Topsy-Turvy, Tidy Up, Population Bomb, Uproar, Judgment |
@@ -46,7 +47,7 @@ python -m unittest discover -s tests -t .      # tudo
 python -m unittest tests.test_turn -v          # um arquivo
 python scripts/verify.py
 ```
-Em 2026-11-24: 545 testes, todos passando (abilities 116, commander_illusion 16, tera 26, copy_moves 26, item_abilities 25, items 57, moves 49, items_triggers 42, volatiles 41, item_moves 36, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
+Em 2026-11-24: 560 testes, todos passando (abilities 116, stats 15, commander_illusion 16, tera 26, copy_moves 26, item_abilities 25, items 57, moves 49, items_triggers 42, volatiles 41, item_moves 36, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
 Nos testes de dano use atacante de tipo diferente do golpe (ex.: `types=("Water",)` com golpe Normal) para não somar STAB; `mk()` usa Normal por padrão.
 
 ## Estado e pendências
