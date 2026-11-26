@@ -282,3 +282,37 @@ class Imposter(AbilityBase):
         opposite = foe.active[len(foe.active) - 1 - pos] if foe.active else None
         if opposite is not None and not opposite.fainted:
             b.transform_into(p, opposite)
+
+
+@ability("Opportunist")
+class Opportunist(AbilityBase):
+    """Copia os aumentos de estágio dos adversários (não os de Opportunist/Mirror Herb)."""
+
+    def on_foe_after_boost(self, ctx):
+        if ctx.effect in ("opportunist", "mirrorherb"):
+            return
+        ups = {s: v for s, v in (ctx.relay or {}).items() if v > 0}
+        if ups:
+            ctx.battle.boost(ctx.holder, ups, source=ctx.holder, effect="opportunist")
+
+
+@ability("Illusion")
+class Illusion(AbilityBase):
+    """Entra disfarçado do último reserva vivo; a ilusão cai quando leva dano de um golpe.
+
+    O motor só guarda o disfarce em `ability_state["illusion"]` (nome aparente); use
+    `battle.apparent_name(p)` onde quem observa não deve ver a identidade real.
+    """
+
+    def on_switch_in(self, ctx):
+        p = ctx.subject
+        reserves = ctx.battle.available_switches(p.side)
+        if reserves:
+            p.ability_state["illusion"] = reserves[-1].name
+        else:
+            p.ability_state.pop("illusion", None)
+
+    def on_defender_damaging_hit(self, ctx):
+        p = ctx.defender
+        if p.ability_state.pop("illusion", None):
+            ctx.battle.log(f"A ilusão de {p.name} acabou!")

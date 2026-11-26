@@ -740,7 +740,8 @@ class TestMisc(unittest.TestCase):
         self.assertEqual(foe.boosts["atk"], -1)            # voltou a valer ao sair
 
     def test_pending_is_declared(self):
-        self.assertTrue(ABILITIES["comatose"].pending)
+        self.assertTrue(ABILITIES["teraformzero"].pending)
+        self.assertFalse(ABILITIES["comatose"].pending)
         self.assertFalse(ABILITIES["pressure"].pending)
 
 

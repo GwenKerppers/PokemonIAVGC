@@ -143,3 +143,17 @@ class TeraStarstorm(MoveHandler):
             move.type = "Stellar"
             move.target = "allAdjacentFoes"
             move.category = _stronger_side(battle, attacker)
+
+
+@special_move("Order Up")
+class OrderUp(MoveHandler):
+    """Dondozo comandado: ganha +1 no stat que depende da forma do Tatsugiri (Droopy: Def,
+    Stretchy: Spe, Curly: Atk)."""
+
+    def on_hit(self, battle, attacker, target, move):
+        tat = attacker.volatiles.get("commanded", {}).get("source")
+        if tat is None or not tat.species.lower().startswith("tatsugiri"):
+            return
+        form = tat.species.lower()
+        stat = "def" if "droopy" in form else "spe" if "stretchy" in form else "atk"
+        battle.boost(attacker, {stat: 1}, source=attacker, effect="orderup")

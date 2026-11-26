@@ -165,3 +165,23 @@ class RedCard(ItemBase):
             return
         if b.use_item(d):
             b.request_switch(atk, "drag")
+
+
+@item("Mirror Herb")
+class MirrorHerb(ItemBase):
+    """Guarda os aumentos de estágio dos adversários e os copia, uma vez, depois da ação."""
+
+    def on_foe_after_boost(self, ctx):
+        if ctx.effect in ("opportunist", "mirrorherb"):
+            return
+        store = ctx.holder.item_state.setdefault("boosts", {})
+        for stat, v in (ctx.relay or {}).items():
+            if v > 0:
+                store[stat] = store.get(stat, 0) + v
+
+    def on_update(self, ctx):
+        if ctx.subject.item_state.get("boosts"):
+            ctx.battle.use_item(ctx.subject)
+
+    def on_use(self, battle, p):
+        battle.boost(p, dict(p.item_state.get("boosts", {})), source=p, effect="mirrorherb")

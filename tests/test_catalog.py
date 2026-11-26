@@ -59,12 +59,12 @@ class TestCatalog(unittest.TestCase):
         catalog = {
             "intimidate": {"name": "Intimidate"},
             "levitate": {"name": "Levitate"},
-            "comatose": {"name": "Comatose"},     # implementada com pendência
+            "teraformzero": {"name": "Teraform Zero"},     # implementada com pendência
             "fake": {"name": "Fake Ability", "shortDesc": "inexistente"},   # faltando
         }
         cov = ability_coverage(catalog)
         self.assertIn("Intimidate", cov["done"])
-        self.assertEqual([n for n, _ in cov["pending"]], ["Comatose"])
+        self.assertEqual([n for n, _ in cov["pending"]], ["Teraform Zero"])
         self.assertEqual([n for n, _ in cov["missing"]], ["Fake Ability"])
         md = render_markdown(cov, total_moves=900)
         self.assertIn("Faltando", md)

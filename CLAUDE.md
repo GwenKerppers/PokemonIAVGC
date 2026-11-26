@@ -96,6 +96,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar). Golpes: só 5 pendentes (Fire/Grass/Water Pledge, Order Up, Dragon Darts). Próximo foco do motor: esses golpes e as abilities pendentes (`docs/MOVES_COVERAGE.md`, `docs/COVERAGE.md`).
+3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: essas pendências ou a fase 4 (ligar o motor ao `main.py`).
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

@@ -85,6 +85,8 @@ def run_turn(battle, actions, choose_replacement=None):
         battle.turn_pending.discard(p)
         if p.fainted or p not in battle.active_pokemon():
             continue
+        if "commanding" in p.volatiles:                 # Tatsugiri dentro do Dondozo não age
+            continue
         if act.kind == "switch":
             if act.switch_to is not None and not act.switch_to.fainted and battle.can_switch(p):
                 battle.switch_out(p, replacement=act.switch_to)

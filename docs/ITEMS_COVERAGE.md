@@ -3,9 +3,9 @@
 Gerado por `python scripts/items_report.py`. Não edite à mão.
 
 - Catálogo (Gen 9, sem Poké Bolas): **228**
-- Completos: **160**
+- Completos: **161**
 - Implementados, com parte dependente de outra peça: **3**
-- Faltando, dependem de outra peça: **13**
+- Faltando, dependem de outra peça: **12**
 - Faltando (a fazer): **0**
 - Sem efeito em batalha (nada a fazer): **52**
 
@@ -27,7 +27,6 @@ Gerado por `python scripts/items_report.py`. Não edite à mão.
 - **Legend Plate**: efeito sobre Judgment/forma do Arceus
 - **Mago Berry**: natureza do Pokémon (confusão)
 - **Metronome**: contador de uso consecutivo do mesmo golpe
-- **Mirror Herb**: copiar boosts dos adversários (evento dos outros Pokémon)
 - **Ring Target**: evento para anular imunidades de tipo
 - **Wiki Berry**: natureza do Pokémon (confusão)
 

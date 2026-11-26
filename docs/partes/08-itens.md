@@ -15,7 +15,7 @@ Itens segurados (Choice, Leftovers, Life Orb, berries, Focus Sash...). Cada item
 | `items/misc.py` | Booster Energy (o efeito está nas abilities Protosynthesis/Quark Drive; não pode ser tirado de quem tem essas abilities) |
 | `items/species.py` | itens de espécie: Adamant/Lustrous/Griseous Orb e Crystal/Globe/Core, Soul Dew, Light Ball, máscaras do Ogerpon, Rusted Sword/Shield (usam `BattlePokemon.species`) |
 | `items/status.py` | berries de status (Cheri, Chesto, Pecha, Rawst, Aspear, Persim), Mental Herb, White Herb, Power Herb, Toxic Orb, Flame Orb, Sticky Barb |
-| `items/triggers.py` | itens de um uso que reagem a golpe/estágio/campo: Absorb Bulb, Luminous Moss, Cell Battery, Snowball, Kee/Maranga, Jaboca/Rowap, Enigma, Seeds de terreno, Room Service, Throat Spray, Adrenaline Orb, Blunder Policy, Eject Button, Eject Pack, Red Card |
+| `items/triggers.py` | itens de um uso que reagem a golpe/estágio/campo: Mirror Herb, Absorb Bulb, Luminous Moss, Cell Battery, Snowball, Kee/Maranga, Jaboca/Rowap, Enigma, Seeds de terreno, Room Service, Throat Spray, Adrenaline Orb, Blunder Policy, Eject Button, Eject Pack, Red Card |
 | `items/power.py` (2º lote) | King's Rock, Razor Fang, Lagging Tail, Float Stone, Punching Glove, itens Power (velocidade pela metade), Loaded Dice, Normal Gem |
 | `items/berries.py` (2º lote) | Starf, Lansat, Custap, Micle, Leppa; berries de emergência passam a respeitar Gluttony |
 | `items/recovery.py` (2º lote) | Big Root |
@@ -67,9 +67,9 @@ python scripts/verify.py
 ```
 
 ## Estado e pendências
-- **163 itens** registrados (160 completos; com pendência: Ability Shield, Rusted Sword e Rusted Shield). Itens que não existem na Gen 9 (Macho Brace, Incensos) foram removidos.
+- **164 itens** registrados (161 completos; com pendência: Ability Shield, Rusted Sword e Rusted Shield). Itens que não existem na Gen 9 (Macho Brace, Incensos) foram removidos.
 - O catálogo de itens vem de `items.js` (`build_catalog.py`). O relatório `docs/ITEMS_COVERAGE.md` separa: completos, com pendência, **sem efeito em batalha** (pedras de evolução, doces, berries de EV...), **faltando que dependem de outra peça** e **faltando a fazer**.
-- Dependem de outra peça (lista com o motivo em `engine/item_coverage.py::DEPENDS`): natureza (Figy, Wiki, Mago, Aguav, Iapapa), Eviolite (se o Pokémon evolui: dados do pokédex), Legend Plate (Judgment/Arceus), Metronome (contador de golpes), Ring Target (anular imunidades), Mirror Herb, Grip Claw e Binding Band (golpes de prender), Destiny Knot (Attract).
+- Dependem de outra peça (lista com o motivo em `engine/item_coverage.py::DEPENDS`): natureza (Figy, Wiki, Mago, Aguav, Iapapa), Eviolite (se o Pokémon evolui: dados do pokédex), Legend Plate (Judgment/Arceus), Metronome (contador de golpes), Ring Target (anular imunidades), Grip Claw e Binding Band (golpes de prender), Destiny Knot (Attract).
 - Rusted Sword/Shield: só ficam presos a Zacian/Zamazenta; a forma Crowned (stats e tipo) é do montador de times.
 - Abilities que dependem de item: todas feitas (Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch, Gluttony, Sticky Hold, Klutz).
 - Ripen: dobra cura e estágios das berries, resistência 75% e Jaboca/Rowap 1/4. Não dobra o PP da Leppa nem os efeitos de Figy & cia (berries de natureza ainda não existem). Pickup considera todos os Pokémon em campo como adjacentes.

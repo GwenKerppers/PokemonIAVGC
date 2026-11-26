@@ -36,7 +36,8 @@ python scripts/verify.py              # item 5 lista abilities registradas fora 
 
 ## Estado e pendências
 Números atuais: sempre em `docs/COVERAGE.md` (gerado; o catálogo de abilities vem de `abilities.js`, então a contagem muda ao refazer o catálogo).
-Com pendência: Multitype (tipo do Arceus conforme a Plate, fica no montador de times), Comatose (golpes Sleep Talk/Snore) e Teraform Zero (Stellar não é suportada).
-Terastalização (`abilities/tera.py`): Teraform Zero e as 4 Embody Aspect (Ogerpon, +1 em um stat uma vez por batalha). Faltam Tera Shell e Tera Shift: dependem das formas de Terapagos (stats/espécie vêm do montador de times).
-Imposter (em `kos_and_copies.py`) usa `Battle.transform_into` ao entrar em campo (Pokémon à frente; em duplas, o da posição oposta).
-Abilities que dependem de item (`abilities/item_use.py`): Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch; mais Klutz, Gluttony, Sticky Hold, Unnerve e As One, Protosynthesis e Quark Drive (Booster Energy). Ver `docs/partes/08-itens.md`.
+Com pendência: Multitype (tipo do Arceus conforme a Plate, fica no montador de times) e Teraform Zero (Stellar não é suportada).
+Terastalização (`abilities/tera.py`): Teraform Zero e as 4 Embody Aspect (Ogerpon, +1 em um stat uma vez por batalha).
+Commander (`abilities/commander.py`, só em duplas): Tatsugiri entra no Dondozo (condições `commanding`/`commanded`; o Tatsugiri não age nem pode ser alvo ou trocado; o Dondozo ganha +2 em tudo). Order Up usa a forma do Tatsugiri.
+Também feitas: Opportunist e Illusion (em `kos_and_copies.py`; a Illusion só guarda o nome aparente em `ability_state["illusion"]`, use `battle.apparent_name(p)`), Comatose (completa), Imposter, e as abilities de item (`abilities/item_use.py`): Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch, Klutz, Gluttony, Sticky Hold, Unnerve/As One, Protosynthesis/Quark Drive. Ver `docs/partes/08-itens.md`.
+Ainda faltam as que mudam de forma e dependem de recalcular stats (o motor recebe os stats prontos do montador de times): Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell e Tera Shift.

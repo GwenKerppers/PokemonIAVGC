@@ -25,7 +25,6 @@ DEPENDS = {
     "Iapapa Berry": "natureza do Pokémon (confusão)",
     "Metronome": "contador de uso consecutivo do mesmo golpe",
     "Ring Target": "evento para anular imunidades de tipo",
-    "Mirror Herb": "copiar boosts dos adversários (evento dos outros Pokémon)",
     "Grip Claw": "duração de golpes de prender (Partially Trapped)",
     "Binding Band": "dano de golpes de prender (Partially Trapped)",
     "Destiny Knot": "gancho no volátil Attract",

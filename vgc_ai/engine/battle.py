@@ -293,6 +293,10 @@ class Battle:
         if not any(q is p for q, _ in self.pending_switches):
             self.pending_switches.append((p, kind))
 
+    def apparent_name(self, p):
+        """Nome que um observador vê (Illusion esconde a identidade até a ilusão cair)."""
+        return p.ability_state.get("illusion") or p.name
+
     def update(self, p):
         """Reavalia gatilhos de estado (berries de HP, Lum, White Herb...) de p."""
         if p is None or p.fainted or id(p) in self._item_lock:

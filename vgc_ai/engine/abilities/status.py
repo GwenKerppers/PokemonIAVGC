@@ -41,8 +41,7 @@ class PurifyingSalt(AbilityBase):
     on_defender_modify_spa = _halve
 
 
-@ability("Comatose", suppressible=False,
-         pending="Sleep Talk e Snore tratarem como dormindo (golpes)")
+@ability("Comatose", suppressible=False)
 class Comatose(AbilityBase):
     def on_set_status(self, ctx):
         return False
