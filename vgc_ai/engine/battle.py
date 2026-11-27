@@ -60,6 +60,8 @@ class EventCtx:
         self.crit = False
         self.type_mod = 0
         self.damage = 0
+        self.hits = []            # after_move: HitResult de cada alvo atingido
+        self.by = ""              # eat_item: golpe que fez comer (bugbite, fling...)
         self.hp_before = None
         self.effect_type = ""
         self.side = None

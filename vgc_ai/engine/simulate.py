@@ -1,0 +1,76 @@
+"""Batalhas completas com política aleatória: serve de teste de fumaça (fuzz) do motor.
+
+`play_random_battle` monta dois times pelo gerador de times, escolhe golpes (e às vezes trocas e
+Tera) ao acaso e joga até alguém vencer ou o limite de turnos. Qualquer exceção do motor sobe.
+"""
+import random
+from dataclasses import dataclass
+
+from vgc_ai.engine import catalog
+from vgc_ai.engine.battle import Battle
+from vgc_ai.engine.teams import TeamGenerator
+from vgc_ai.engine.turn import Action, run_turn
+
+
+@dataclass
+class Outcome:
+    seed: int
+    finished: bool
+    turns: int
+    winner: object        # 0, 1, -1 (empate) ou None (não terminou)
+
+
+def random_actions(battle, rng, tera_chance=0.15, switch_chance=0.1):
+    """Uma ação por Pokémon em campo: troca (às vezes) ou golpe aleatório, com Tera ocasional."""
+    actions = []
+    for si, side in enumerate(battle.sides):
+        foe_side = battle.sides[1 - si]
+        foes = [q for q in foe_side.active if q is not None and not q.fainted]
+        for p in side.active:
+            if p is None or p.fainted or not p.moves:
+                continue
+            reserves = battle.available_switches(side)
+            if reserves and battle.can_switch(p) and rng.random() < switch_chance:
+                actions.append(Action("switch", p, switch_to=rng.choice(reserves)))
+                continue
+            usable = [m for m in p.moves if not battle.is_move_disabled(p, m)] or p.moves
+            actions.append(Action("move", p, move=rng.choice(usable),
+                                  target=rng.choice(foes) if foes else None,
+                                  terastallize=rng.random() < tera_chance))
+    return actions
+
+
+def _refill(battle, rng, result):
+    for si, slot in result.needs_switch:
+        side = battle.sides[si]
+        options = battle.available_switches(side)
+        current = side.active[slot]
+        if options and (current is None or current.fainted):
+            battle.replace_fainted(side, slot, rng.choice(options))
+
+
+def play_random_battle(seed, active_count=1, team_size=4, max_turns=150, moves=None, items=None,
+                       generator=None):
+    """`generator` (TeamGenerator) pode ser reaproveitado entre batalhas para não reler o catálogo."""
+    rng = random.Random(seed)
+    gen = generator or TeamGenerator(rng)
+    gen.rng = rng
+    battle = Battle(gen.team(team_size), gen.team(team_size), active_count=active_count,
+                    rng=random.Random(seed + 1000))
+    battle.catalog_moves = moves if moves is not None else catalog.load_moves()
+    battle.catalog_items = items if items is not None else _load_items()
+    battle.start()
+    for turn in range(1, max_turns + 1):
+        battle.begin_turn()
+        result = run_turn(battle, random_actions(battle, rng))
+        if result.winner is not None:
+            return Outcome(seed, True, turn, result.winner)
+        _refill(battle, rng, result)
+    return Outcome(seed, False, max_turns, None)
+
+
+def _load_items():
+    try:
+        return catalog.load_items()
+    except FileNotFoundError:
+        return {}

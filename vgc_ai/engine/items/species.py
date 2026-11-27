@@ -9,7 +9,7 @@ def _is(p, *prefixes):
 
 def _type_orb(name, species, types):
     """+20% nos golpes dos tipos para a espécie certa; só ela segura o item sem poder perdê-lo."""
-    @item(name)
+    @item(name, species_bound=True)
     class _Orb(ItemBase):
         def on_attacker_base_power(self, ctx):
             if ctx.move is not None and ctx.move.type in types and _is(ctx.attacker, species):
@@ -28,7 +28,7 @@ _type_orb("Griseous Orb", "Giratina", ("Ghost", "Dragon"))
 _type_orb("Griseous Core", "Giratina", ("Ghost", "Dragon"))
 
 
-@item("Soul Dew")
+@item("Soul Dew", species_bound=True)
 class SoulDew(ItemBase):
     def on_attacker_base_power(self, ctx):
         if ctx.move is not None and ctx.move.type in ("Psychic", "Dragon") \
@@ -36,7 +36,7 @@ class SoulDew(ItemBase):
             ctx.chain_modify(4915, 4096)
 
 
-@item("Light Ball")
+@item("Light Ball", species_bound=True)
 class LightBall(ItemBase):
     def on_modify_atk(self, ctx):
         if _is(ctx.subject, "Pikachu"):
@@ -48,7 +48,7 @@ class LightBall(ItemBase):
 
 
 def _mask(name, form):
-    @item(name)
+    @item(name, species_bound=True)
     class _Mask(ItemBase):
         def on_attacker_base_power(self, ctx):
             if _is(ctx.attacker, f"Ogerpon-{form}"):
@@ -65,7 +65,7 @@ _mask("Wellspring Mask", "Wellspring")
 
 
 def _crowned(name, species):
-    @item(name, pending="forma Crowned (stats e tipo) é feita pelo montador de times")
+    @item(name, species_bound=True, pending="forma Crowned (stats e tipo) é feita pelo montador de times")
     class _Crowned(ItemBase):
         def can_take(self, battle, holder):
             return not _is(holder, species)

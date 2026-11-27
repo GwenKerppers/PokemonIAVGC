@@ -37,6 +37,7 @@ python -m unittest discover -s tests -t .      # só os testes
 python scripts/coverage_report.py              # regenera docs/COVERAGE.md
 python scripts/moves_report.py                 # regenera docs/MOVES_COVERAGE.md
 python scripts/items_report.py                 # regenera docs/ITEMS_COVERAGE.md
+python scripts/fuzz_battles.py 300 2           # 300 batalhas aleatórias em duplas (acha exceções do motor)
 ```
 
 `verify.py` deve terminar com `OK — nenhuma falha`. Avisos (⚠) são esperados hoje: abilities e golpes
@@ -96,6 +97,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: a fase 4 (plano em `docs/partes/09-fase4-ligacao.md`; passo 1 feito, o resto aguarda as decisões do dono) ou essas pendências.
+3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: a fase 4 (`docs/partes/09-fase4-ligacao.md`: stats, gerador de times e fuzz feitos; faltam `legal_actions`, o `bridge/` com o `main.py` e a limpeza) ou essas pendências.
 4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

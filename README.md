@@ -11,7 +11,8 @@ PokemonIAVGC/
 ├── requirements.txt
 ├── CLAUDE.md                   # guia para o Claude em chats novos (leia primeiro)
 ├── scripts/
-│   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura
+│   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura, fuzz
+│   ├── fuzz_battles.py         # N batalhas aleatórias; lista exceções do motor
 │   ├── coverage_report.py, moves_report.py, items_report.py   # geram os relatórios em docs/
 │   ├── seed_pokemon_types.py   # popula o Firestore com os tipos dos Pokémon
 │   └── check_gpu.py            # confere se o TensorFlow enxerga a GPU
@@ -47,6 +48,8 @@ PokemonIAVGC/
         ├── items/              # itens por tema (Choice, berries, Life Orb...)
         ├── catalog.py          # leitura de data/catalog/*.json
         ├── stats.py            # fórmula dos stats e naturezas (compute_stats)
+        ├── teams.py            # gerador de times aleatórios pelo catálogo
+        ├── simulate.py         # batalhas aleatórias completas (fuzz)
         ├── item_moves.py       # golpes que dependem de itens (Knock Off, Trick, Fling...)
         ├── copy_moves.py       # Mimic, Sketch, Transform, Reflect Type
         ├── situational_moves.py # Struggle, Retaliate, Spite, Tidy Up, Uproar...

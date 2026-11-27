@@ -56,6 +56,7 @@ class ItemBase:
     is_choice = False
     ignore_klutz = False      # Iron Ball e itens Power: funcionam mesmo com Klutz
     fling_power = 0           # usado pelo Fling (golpe ainda pendente)
+    species_bound = False     # só faz sentido em certas espécies (fora do sorteio comum de itens)
     pending = ""              # o que ainda depende de outra peça
 
     def can_take(self, battle, holder):

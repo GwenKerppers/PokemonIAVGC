@@ -2,7 +2,7 @@
 from vgc_ai.engine.registry import ItemBase, item
 
 
-@item("Booster Energy")
+@item("Booster Energy", species_bound=True)
 class BoosterEnergy(ItemBase):
     """Ativa Protosynthesis/Quark Drive sem clima/terreno (ver abilities/ruin_paradox.py).
 

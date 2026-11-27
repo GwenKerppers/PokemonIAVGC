@@ -11,6 +11,8 @@ O estado da batalha, o despacho de eventos e as primitivas (`boost`, `heal`, `da
 | `engine/modifiers.py` | `modify` e `chain`: aritmética em 4096avos, igual aos jogos |
 | `engine/damage.py` | `calc_damage` (ordem do Showdown) |
 | `engine/typechart.py` | tabela de tipos Gen 9 **estática** (não usa Firestore) |
+| `engine/teams.py` | `TeamGenerator`: times aleatórios legais da Gen 9 a partir do catálogo (ver `docs/partes/09-fase4-ligacao.md`) |
+| `engine/simulate.py` | `play_random_battle(seed, active_count)`: batalha completa com política aleatória (fuzz) |
 | `engine/stats.py` | fórmula dos stats (HP, demais stats, naturezas, validação de IV/EV), `compute_stats(base, ivs, evs, natureza, nível)` |
 | `engine/registry.py` | `to_id`, `AbilityBase`, `@ability`, `ABILITIES` |
 | `engine/move.py` | dataclass `Move` (formato Showdown), `Move.from_showdown` |

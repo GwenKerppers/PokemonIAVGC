@@ -10,7 +10,8 @@ Checagens:
   3. catálogo: arquivos existem e todos os golpes carregam;
   4. relatórios de cobertura: regenera docs/COVERAGE.md, MOVES_COVERAGE.md e ITEMS_COVERAGE.md
      e avisa se estavam desatualizados;
-  5. registros: abilities/golpes/itens registrados que não existem no catálogo.
+  5. registros: abilities/golpes/itens registrados que não existem no catálogo;
+  6. fuzz rápido: 30 batalhas aleatórias em singles e 30 em duplas (sem exceções).
 
 Sai com código 1 se algo falhar. Avisos (⚠) não derrubam a verificação.
 """
@@ -163,6 +164,19 @@ def check_registries(moves, abilities):
         ok("todos os golpes com regra própria existem no catálogo")
 
 
+def check_fuzz():
+    print("6. Batalhas aleatórias (fuzz rápido)")
+    for active in (1, 2):
+        proc = subprocess.run([sys.executable, "scripts/fuzz_battles.py", "30", str(active), "900"],
+                              cwd=ROOT, capture_output=True, text=True)
+        first = (proc.stdout.strip().splitlines() or ["(sem saída)"])[0]
+        if proc.returncode == 0:
+            ok(first)
+        else:
+            fail("o motor lançou exceção em batalha aleatória:\n    " + proc.stdout.strip().replace("\n", "\n    ")
+                 + proc.stderr[-300:])
+
+
 def main():
     print(f"Verificando {ROOT.name}\n")
     check_tests()
@@ -170,6 +184,8 @@ def main():
     moves, abilities = check_catalog()
     check_reports()
     check_registries(moves, abilities)
+    if moves is not None:
+        check_fuzz()
     print()
     if failures:
         print(f"FALHOU: {len(failures)} problema(s), {len(warnings)} aviso(s).")

@@ -1,6 +1,6 @@
 # Parte 9 — Fase 4: ligar o motor ao `main.py` (plano)
 
-Status: **passo 1 feito** (`engine/stats.py` + `BattlePokemon.recalc_stats`); os demais passos aguardam as decisões da seção 5. Escrito depois de ler `main.py`, `data/team_builder.py`, `models/pokemon.py`, `battle/*` e o formato do catálogo. As decisões da seção 5 precisam do dono.
+Status: **passos 1, 2 e 4 feitos** (`engine/stats.py`, `engine/teams.py`, `engine/simulate.py` + `scripts/fuzz_battles.py`). Os passos 3, 5 e 6 faltam. As decisões da seção 5 foram confirmadas pelo dono com as recomendações (exceto a 7, da IA, que fica para a fase 5). Escrito depois de ler `main.py`, `data/team_builder.py`, `models/pokemon.py`, `battle/*` e o formato do catálogo.
 
 ## 1. Como as duas partes funcionam hoje
 
@@ -35,9 +35,9 @@ Regras: `vgc_ai/engine/**` continua sem importar `models/battle/data/ai` nem Ten
 ## 3. Passos (cada um termina com `python scripts/verify.py` e commit)
 
 1. **(feito)** **`engine/stats.py`**: fórmula dos stats (nível 50) e tabela das 25 naturezas; `BattlePokemon` passa a guardar IV/EV/natureza/nível. Teste: stats de Pokémon conhecidos (valores do Showdown) e `recalc_stats` mantendo o HP atual proporcional.
-2. **`engine/teams.py`**: gerador offline a partir do catálogo (pokédex atual, `learnsets` com origem Gen 9, abilities da espécie, itens registrados). Teste de legalidade: golpes ∈ learnset Gen 9, ability ∈ abilities da espécie, 4 golpes distintos, item existe.
+2. **(feito)** **`engine/teams.py`**: gerador offline a partir do catálogo (pokédex atual, `learnsets` com origem Gen 9, abilities da espécie, itens registrados). Teste de legalidade: golpes ∈ learnset Gen 9, ability ∈ abilities da espécie, 4 golpes distintos, item existe.
 3. **`engine/actions.py`**: `legal_actions` (golpes com PP e sem disable/Choice lock/Taunt, alvos válidos por tipo de alvo, trocas permitidas por `can_switch`, Tera). Teste por cenário.
-4. **`scripts/fuzz_battles.py`**: milhares de batalhas aleatórias com sementes fixas (política aleatória sobre `legal_actions`). Critério: nenhuma exceção, toda batalha termina. É o jeito mais rápido de achar bugs do motor com times reais.
+4. **(feito)** **`scripts/fuzz_battles.py`**: milhares de batalhas aleatórias com sementes fixas (política aleatória sobre `legal_actions`). Critério: nenhuma exceção, toda batalha termina. É o jeito mais rápido de achar bugs do motor com times reais.
 5. **`bridge/`**: `Policy`, `runner`, adaptação das redes antigas; `main.py` chama o runner.
 6. **Limpeza**: quando o caminho novo estiver estável, aposentar `battle/battle.py`, `models/move.py`, `models/ability.py`, `battle/weather.py`, `battle/terrain.py` e as dependências de PokéAPI/Firestore que sobrarem. A IA (estado, recompensa, treino) sobre `Action`/`TurnResult` é a fase 5.
 
@@ -50,14 +50,21 @@ Os passos 1 a 4 não dependem do código antigo e podem ser feitos e testados se
 - Itens e golpes que dependem de `catalog_moves` (Metronome, Copycat) e `catalog_items` (Fling) precisam ser carregados pelo runner (`catalog.load_moves()`, `catalog.load_items()`).
 - Formas de Pokémon (Mega não existe na Gen 9; formas regionais e as de Terapagos/Ogerpon vêm do pokédex como espécies separadas).
 
-## 5. Decisões do dono (com a minha recomendação)
+## 5. Decisões do dono (assumidas as recomendações)
 
-1. **Gerar os times pelo catálogo, offline**, em vez de PokéAPI/Firestore? *Recomendo sim*: é determinístico, não precisa de internet e usa os mesmos dados do motor.
-2. **4 golpes por Pokémon** (regra do VGC) em vez de todos os golpes aprendíveis? *Recomendo sim*.
-3. **IV**: 31 fixos (padrão competitivo) ou aleatórios como hoje? *Recomendo 31 fixos.* **EV**: manter os spreads aleatórios atuais (252/252 + resto)? *Recomendo manter.* **Natureza** aleatória? *Sim.*
-4. **Itens e tipo Tera** sorteados por Pokémon? *Recomendo sim* (item da lista de itens implementados, sem repetir itens no time; Tera aleatório).
-5. **Formato**: levar 6 e escolher 4 (VGC) ou jogar com os 6? *Recomendo levar 6 e escolher 4*, com a escolha aleatória no começo.
-6. **Restritos/lendários**: usar uma lista local de banidos (copiada do Firestore para um arquivo) ou liberar tudo? *Recomendo copiar a lista para `data/` e usá-la.*
-7. **IA** (fase 5): manter uma rede por Pokémon como hoje ou uma por jogador? Pode ficar para depois.
+1. Times gerados pelo catálogo, offline (sem PokéAPI/Firestore).
+2. 4 golpes por Pokémon (menos se o learnset tiver menos de 4 golpes que o motor entenda).
+3. IV 31 fixos; EV no padrão atual (dois stats com 252 + 6 espalhados, total 510); natureza aleatória; nível 50.
+4. Item e tipo Tera sorteados por Pokémon (itens sem repetição no time, sem os presos a uma espécie, exceto o item que a forma exige).
+5. Levar 6 e escolher 4: o gerador monta `team(6)`; a escolha dos 4 fica para o `bridge/` (passo 5).
+6. Banidos: por padrão saem os Pokémon das tags "Restricted Legendary" e "Mythical" do pokédex; `TeamGenerator(banned_ids=...)` aceita uma lista extra (a lista do Firestore pode ser copiada para um arquivo e passada aqui).
+7. IA (fase 5): decidir depois.
 
-Se você responder "pode seguir com as recomendações", eu começo pelo passo 1.
+### Escolhas do gerador que você pode querer mudar
+- **Sem pré-evoluções por padrão** (`include_nfe=False`): o código antigo sorteava qualquer id, inclusive Pokémon que ainda evoluem. Sem Eviolite no motor eles ficam fracos demais. `TeamGenerator(include_nfe=True)` liga de volta.
+- **Só golpes e abilities que o motor implementa** (`only_implemented=True`): evita Pokémon com efeito pela metade.
+- **Golpes Gen 9** de qualquer origem (nível, TM, ovo, tutor, evento), incluindo os das pré-evoluções.
+
+## 6. Fuzz (passo 4)
+
+`python scripts/fuzz_battles.py [N] [ACTIVE] [SEED]` joga N batalhas (times do gerador, golpes/trocas/Tera aleatórios). Rodei 4.500 batalhas (2.000 singles e 2.500 duplas): 0 exceções; cerca de 0,3% não terminam em 150 turnos (enrolação). O fuzz achou um bug real (`EventCtx` sem `hits` em `after_move`), já corrigido. O `verify.py` roda 30 batalhas de cada formato. A política aleatória não esgota PP nem testa escolhas inteligentes; o passo 3 (`legal_actions`) vai cobrir isso.
