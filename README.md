@@ -49,6 +49,7 @@ PokemonIAVGC/
         ├── catalog.py          # leitura de data/catalog/*.json
         ├── stats.py            # fórmula dos stats e naturezas (compute_stats)
         ├── teams.py            # gerador de times aleatórios pelo catálogo
+        ├── actions.py          # ações legais por Pokémon (golpes/alvos/trocas/Tera)
         ├── simulate.py         # batalhas aleatórias completas (fuzz)
         ├── item_moves.py       # golpes que dependem de itens (Knock Off, Trick, Fling...)
         ├── copy_moves.py       # Mimic, Sketch, Transform, Reflect Type

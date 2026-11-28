@@ -1,6 +1,6 @@
 # Parte 9 — Fase 4: ligar o motor ao `main.py` (plano)
 
-Status: **passos 1, 2 e 4 feitos** (`engine/stats.py`, `engine/teams.py`, `engine/simulate.py` + `scripts/fuzz_battles.py`). Os passos 3, 5 e 6 faltam. As decisões da seção 5 foram confirmadas pelo dono com as recomendações (exceto a 7, da IA, que fica para a fase 5). Escrito depois de ler `main.py`, `data/team_builder.py`, `models/pokemon.py`, `battle/*` e o formato do catálogo.
+Status: **passos 1 a 4 feitos** (`engine/stats.py`, `engine/teams.py`, `engine/actions.py`, `engine/simulate.py` + `scripts/fuzz_battles.py`). Os passos 5 e 6 faltam. As decisões da seção 5 foram confirmadas pelo dono com as recomendações (exceto a 7, da IA, que fica para a fase 5). Escrito depois de ler `main.py`, `data/team_builder.py`, `models/pokemon.py`, `battle/*` e o formato do catálogo.
 
 ## 1. Como as duas partes funcionam hoje
 
@@ -36,7 +36,7 @@ Regras: `vgc_ai/engine/**` continua sem importar `models/battle/data/ai` nem Ten
 
 1. **(feito)** **`engine/stats.py`**: fórmula dos stats (nível 50) e tabela das 25 naturezas; `BattlePokemon` passa a guardar IV/EV/natureza/nível. Teste: stats de Pokémon conhecidos (valores do Showdown) e `recalc_stats` mantendo o HP atual proporcional.
 2. **(feito)** **`engine/teams.py`**: gerador offline a partir do catálogo (pokédex atual, `learnsets` com origem Gen 9, abilities da espécie, itens registrados). Teste de legalidade: golpes ∈ learnset Gen 9, ability ∈ abilities da espécie, 4 golpes distintos, item existe.
-3. **`engine/actions.py`**: `legal_actions` (golpes com PP e sem disable/Choice lock/Taunt, alvos válidos por tipo de alvo, trocas permitidas por `can_switch`, Tera). Teste por cenário.
+3. **(feito)** **`engine/actions.py`**: `legal_actions` (golpes com PP e sem disable/Choice lock/Taunt, alvos válidos por tipo de alvo, trocas permitidas por `can_switch`, Tera). Teste por cenário.
 4. **(feito)** **`scripts/fuzz_battles.py`**: milhares de batalhas aleatórias com sementes fixas (política aleatória sobre `legal_actions`). Critério: nenhuma exceção, toda batalha termina. É o jeito mais rápido de achar bugs do motor com times reais.
 5. **`bridge/`**: `Policy`, `runner`, adaptação das redes antigas; `main.py` chama o runner.
 6. **Limpeza**: quando o caminho novo estiver estável, aposentar `battle/battle.py`, `models/move.py`, `models/ability.py`, `battle/weather.py`, `battle/terrain.py` e as dependências de PokéAPI/Firestore que sobrarem. A IA (estado, recompensa, treino) sobre `Action`/`TurnResult` é a fase 5.
@@ -68,3 +68,14 @@ Os passos 1 a 4 não dependem do código antigo e podem ser feitos e testados se
 ## 6. Fuzz (passo 4)
 
 `python scripts/fuzz_battles.py [N] [ACTIVE] [SEED]` joga N batalhas (times do gerador, golpes/trocas/Tera aleatórios). Rodei 4.500 batalhas (2.000 singles e 2.500 duplas): 0 exceções; cerca de 0,3% não terminam em 150 turnos (enrolação). O fuzz achou um bug real (`EventCtx` sem `hits` em `after_move`), já corrigido. O `verify.py` roda 30 batalhas de cada formato. A política aleatória não esgota PP nem testa escolhas inteligentes; o passo 3 (`legal_actions`) vai cobrir isso.
+
+## 7. `legal_actions` (passo 3)
+
+`engine/actions.py`:
+- `legal_actions(battle, pokemon, include_tera=True, taken_switches=())` devolve `Action`s prontas para `run_turn`: um golpe por (golpe, alvo), com a variante `terastallize=True` quando o lado ainda pode terastalizar, e uma troca por reserva saudável.
+- **Golpes**: só com PP (`p.pp`, que só existe depois do primeiro golpe; antes vale o PP base) e que `battle.is_move_disabled` aceita (Choice lock, Assault Vest, Taunt, Disable...). Sem nenhum golpe usável, a única ação de golpe é **Struggle** (`struggle_move`).
+- **Alvos** em duplas: `normal`/`any` = adversários vivos e o aliado; `adjacentFoe` = adversários; `adjacentAlly` = aliado; `adjacentAllyOrSelf` = aliado ou o próprio; os demais (`self`, `allAdjacentFoes`, `all`, lados do campo, `randomNormal`...) não pedem escolha (`target=None`).
+- **Golpe obrigatório** (Outrage, carga de 2 turnos, Encore, Uproar, Rollout): é a única ação, sem trocar. Pokémon preso (Arena Trap, Shadow Tag...) não troca; Fantasma e Shed Shell escapam.
+- `taken_switches`: reservas que o parceiro já escolheu (duplas); `legal_replacements(battle, side)` lista quem pode entrar depois de um desmaio.
+- O fuzz (`simulate.random_actions`) agora escolhe só entre ações legais: 800 batalhas (400 singles e 400 duplas), 0 exceções e 0 sem fim (antes ~0,3% não terminava por enrolação).
+- Limites: não modela Imprison, Gravity, Heal Block e afins se eles não forem `disable_move`; golpes escolhidos que falharem na execução (sem alvo, por exemplo) só gastam o turno, como no jogo.

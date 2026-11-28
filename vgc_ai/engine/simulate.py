@@ -7,6 +7,7 @@ import random
 from dataclasses import dataclass
 
 from vgc_ai.engine import catalog
+from vgc_ai.engine.actions import legal_actions
 from vgc_ai.engine.battle import Battle
 from vgc_ai.engine.teams import TeamGenerator
 from vgc_ai.engine.turn import Action, run_turn
@@ -21,22 +22,25 @@ class Outcome:
 
 
 def random_actions(battle, rng, tera_chance=0.15, switch_chance=0.1):
-    """Uma ação por Pokémon em campo: troca (às vezes) ou golpe aleatório, com Tera ocasional."""
+    """Uma ação legal aleatória por Pokémon em campo (trocas e Tera mais raras que golpes)."""
     actions = []
-    for si, side in enumerate(battle.sides):
-        foe_side = battle.sides[1 - si]
-        foes = [q for q in foe_side.active if q is not None and not q.fainted]
+    for side in battle.sides:
+        taken = []
         for p in side.active:
             if p is None or p.fainted or not p.moves:
                 continue
-            reserves = battle.available_switches(side)
-            if reserves and battle.can_switch(p) and rng.random() < switch_chance:
-                actions.append(Action("switch", p, switch_to=rng.choice(reserves)))
-                continue
-            usable = [m for m in p.moves if not battle.is_move_disabled(p, m)] or p.moves
-            actions.append(Action("move", p, move=rng.choice(usable),
-                                  target=rng.choice(foes) if foes else None,
-                                  terastallize=rng.random() < tera_chance))
+            options = legal_actions(battle, p, taken_switches=taken)
+            switches = [a for a in options if a.kind == "switch"]
+            plain = [a for a in options if a.kind == "move" and not a.terastallize]
+            tera = [a for a in options if a.kind == "move" and a.terastallize]
+            if switches and rng.random() < switch_chance:
+                choice = rng.choice(switches)
+                taken.append(choice.switch_to)
+            elif tera and rng.random() < tera_chance:
+                choice = rng.choice(tera)
+            else:
+                choice = rng.choice(plain)
+            actions.append(choice)
     return actions
 
 
