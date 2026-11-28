@@ -29,4 +29,4 @@ python scripts/verify.py
 ```
 
 ## Estado e pendências
-Turno completo funcionando em testes. Pendências conhecidas: Wonder Room e Uproar (veja `docs/MOVES_COVERAGE.md`). O turno ainda **não é chamado pelo `main.py`** (parte 6).
+Turno completo funcionando em testes. Pendências conhecidas: Wonder Room e Uproar (veja `docs/MOVES_COVERAGE.md`). O turno é chamado pelo `vgc_ai/bridge/runner.py` (`main.py` padrão).

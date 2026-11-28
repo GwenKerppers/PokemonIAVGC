@@ -10,8 +10,8 @@ exatos de cobertura mudam, então confira sempre com os comandos da seção "Ver
 - O dono roda no **WSL (Ubuntu)** com GPU funcionando (TensorFlow).
 - Existem **dois sistemas convivendo**:
   1. **Motor novo** (`vgc_ai/engine/`): efeitos de abilities, golpes, condições e turno, fiel ao Pokémon Showdown. **Isolado e testado** (nenhuma dependência de TensorFlow/Firebase/pokebase).
-  2. **Código antigo** (`vgc_ai/models/`, `battle/`, `data/`, `ai/`, `main.py`): simulação + IA com TensorFlow, Firestore e PokéAPI. **É o que o `main.py` ainda usa.**
-- O motor novo **ainda não está ligado** ao `main.py`. Ligar e substituir `battle/` antigo é a fase 4 (ver `docs/ENGINE.md`).
+  2. **Código antigo** (`vgc_ai/models/`, `battle/`, `data/`, `ai/`, `main.py`): simulação + IA com TensorFlow, Firestore e PokéAPI. **Só roda com `python main.py --legacy`.**
+- O `main.py` usa o motor novo por padrão, pela ponte `vgc_ai/bridge/` (políticas aleatória e heurística, runner de partidas). Falta adaptar as redes antigas e aposentar `battle/` (fase 4, passos 5b e 6; ver `docs/partes/09-fase4-ligacao.md`).
 - Decisão do dono: **cobrir todas as abilities e golpes primeiro, só depois ligar à batalha**. Prioridade é efeito **totalmente correto**, não rápido.
 
 ## Mapa: qual doc ler para cada parte
@@ -24,7 +24,7 @@ exatos de cobertura mudam, então confira sempre com os comandos da seção "Ver
 | Golpes: `executor`, `special_moves`, `item_moves`, `copy_moves`, `situational_moves`, `move`, `reflect`, golpes de 2 turnos | `docs/partes/04-golpes.md` |
 | Condições de campo, voláteis, turno (`conditions`, `volatiles`, `turn`) | `docs/partes/05-condicoes-e-turno.md` |
 | Itens (`engine/items/*`, `item_of`, `use_item`, `eat_item`, `update`) | `docs/partes/08-itens.md` |
-| Código antigo, IA, TensorFlow, Firebase, `main.py`, ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` e o plano em `docs/partes/09-fase4-ligacao.md` |
+| Código antigo, IA, TensorFlow, Firebase, `main.py`, `bridge/` (políticas e runner), ligação com o motor | `docs/partes/06-codigo-antigo-e-ia.md` e o plano em `docs/partes/09-fase4-ligacao.md` |
 | Escrever/rodar testes | `docs/partes/07-testes.md` |
 | Referência técnica geral do motor | `docs/ENGINE.md` |
 | O que falta implementar | `docs/COVERAGE.md` (abilities), `docs/MOVES_COVERAGE.md` (golpes), `docs/ITEMS_COVERAGE.md` (itens) — **gerados, não editar** |
@@ -63,7 +63,7 @@ registrados que não aparecem no catálogo atual (provavelmente Mega/Primal/Past
 - **Nomes repetidos em dois lugares**: `engine/battle.py` x `battle/battle.py`, `engine/move.py` x `models/move.py`, `engine/pokemon.py` (`BattlePokemon`) x `models/pokemon.py` (`Pokemon`). São sistemas diferentes. Confira o caminho do import.
 - `engine/reflect.py` usa **import tardio** de `executor.use_move` para evitar import circular. Não mova esse import para o topo.
 - Os testes usam `tests/helpers.py` (`mk`, `battle`, `move`, `FixedRng`) para montar cenários determinísticos. Reaproveite em vez de criar novos helpers.
-- `main.py` imprime "ao menos 4 Pokémon" mas checa `< 2` (inconsistência antiga, só texto).
+- No fluxo `--legacy`, o `main.py` imprime "ao menos 4 Pokémon" mas checa `< 2` (inconsistência antiga, só texto).
 - `run1.log` na raiz é um log antigo de execução, não faz parte do código.
 - O catálogo vem do Showdown e contém entradas que não existem na Gen 9 (Past, CAP, Z/Max...). `catalog.is_current()` filtra isso.
 
@@ -97,6 +97,6 @@ Mensagens de commit em português, curtas, no formato `tipo(parte): descrição`
 
 1. Núcleo + abilities + catálogo/cobertura — feito.
 2. Golpes: dano, executor genérico, condições de lado — feito; faltam golpes com regra própria (`docs/MOVES_COVERAGE.md`).
-3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: a fase 4 (`docs/partes/09-fase4-ligacao.md`: stats, gerador de times, `legal_actions` e fuzz feitos; faltam o `bridge/` com o `main.py` e a limpeza) ou essas pendências.
-4. Turno completo — feito; falta ligar ao `main.py` e substituir `battle/` antigo.
+3. Itens: feita — base, 163 itens, golpes que mexem em item e abilities de item (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças (lista em `docs/ITEMS_COVERAGE.md`). Terastalização feita (sem Stellar); Commander, Opportunist, Illusion e Mirror Herb feitos. Golpes: só 4 pendentes (Fire/Grass/Water Pledge e Dragon Darts). Abilities: faltam as que mudam de forma (Battle Bond, Gulp Missile, Shields Down, Zero to Hero, Tera Shell/Shift), que precisam recalcular stats. Próximo foco: a fase 4 (`docs/partes/09-fase4-ligacao.md`: stats, gerador de times, `legal_actions` e fuzz feitos; `bridge/` com `main.py` feitos; faltam adaptar as redes antigas à interface `Policy` e a limpeza) ou essas pendências.
+4. Turno completo — feito e ligado ao `main.py` pela ponte (`bridge/`); falta adaptar as redes antigas e aposentar `battle/`.
 5. IA (estado, recompensa, treino) sobre o motor novo — a fazer.

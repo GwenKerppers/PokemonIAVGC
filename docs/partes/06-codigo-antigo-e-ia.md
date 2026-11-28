@@ -1,12 +1,12 @@
 # Parte 6 — Código antigo, IA e ligação com o motor
 
 ## O que é
-O sistema original: simulação de batalha + agentes de aprendizado por reforço (TensorFlow), com dados no Firestore e PokéAPI. **É o que `main.py` usa hoje.** O motor novo (`vgc_ai/engine/`) ainda não foi ligado a ele.
+O sistema original: simulação de batalha + agentes de aprendizado por reforço (TensorFlow), com dados no Firestore e PokéAPI. Só roda com `python main.py --legacy`. O `main.py` padrão usa o motor novo pela ponte `vgc_ai/bridge/` (ver `docs/partes/09-fase4-ligacao.md`).
 
 ## Arquivos
 | Pasta/arquivo | Papel |
 |---|---|
-| `main.py` | monta 2 treinadores, sorteia times, roda `start_battle(num_battles=80)`, treina o modelo de cada Pokémon em threads e faz uma batalha final |
+| `main.py` | padrão: `run_series` da ponte (motor novo). Com `--legacy`: monta 2 treinadores, sorteia times, roda `start_battle(num_battles=80)`, treina o modelo de cada Pokémon em threads e faz uma batalha final |
 | `vgc_ai/models/pokemon.py` | classe `Pokemon`: stats, status **e o agente RL** (`build_model`, `train_model`, `get_qs`, `remember`, `select_move`...). Mistura dados, regra e IA |
 | `vgc_ai/models/move.py`, `ability.py` | golpes e abilities do código antigo (usam PokéAPI/pokebase) |
 | `vgc_ai/battle/` | `battle.py` (laço), `rules.py`, `trainer.py`, `weather.py`, `terrain.py` |

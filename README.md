@@ -7,7 +7,7 @@ Usa a PokéAPI (via `pokebase`) e o Firestore como fonte de dados, e TensorFlow 
 
 ```
 PokemonIAVGC/
-├── main.py                     # ponto de entrada: monta times, simula e treina
+├── main.py                     # ponto de entrada: simula partidas pelo motor novo (padrão) ou o fluxo antigo (--legacy)
 ├── requirements.txt
 ├── CLAUDE.md                   # guia para o Claude em chats novos (leia primeiro)
 ├── scripts/
@@ -42,6 +42,7 @@ PokemonIAVGC/
     │   └── terrain.py          # terreno
     ├── ai/
     │   └── persistence.py      # salvar/carregar objetos com pickle
+    ├── bridge/                 # políticas (aleatória, heurística) e runner de partidas: liga o motor ao main.py
     └── engine/                 # NOVO motor de efeitos (veja docs/ENGINE.md)
         ├── battle.py           # estado, eventos e primitivas
         ├── abilities/          # abilities por tema
@@ -79,9 +80,11 @@ PokemonIAVGC/
    python -m unittest discover -s tests -t .
    python scripts/verify.py          # roda tudo de uma vez
    ```
-5. Rode o simulador a partir da raiz do projeto:
+5. Rode o simulador a partir da raiz do projeto. Por padrão ele joga partidas pelo motor novo, sem internet, TensorFlow nem Firebase:
    ```bash
-   python main.py
+   python main.py                                   # 20 partidas em duplas: heurística x aleatória
+   python main.py --battles 100 --format singles --p1 heuristic --p2 heuristic
+   python main.py --legacy                          # fluxo antigo (PokéAPI + Firestore + redes por Pokémon)
    ```
 
 ## Licença

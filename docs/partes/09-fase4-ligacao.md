@@ -1,6 +1,6 @@
 # Parte 9 — Fase 4: ligar o motor ao `main.py` (plano)
 
-Status: **passos 1 a 4 feitos** (`engine/stats.py`, `engine/teams.py`, `engine/actions.py`, `engine/simulate.py` + `scripts/fuzz_battles.py`). Os passos 5 e 6 faltam. As decisões da seção 5 foram confirmadas pelo dono com as recomendações (exceto a 7, da IA, que fica para a fase 5). Escrito depois de ler `main.py`, `data/team_builder.py`, `models/pokemon.py`, `battle/*` e o formato do catálogo.
+Status: **passos 1 a 5 feitos, menos a adaptação das redes antigas** (`engine/stats.py`, `engine/teams.py`, `engine/actions.py`, `engine/simulate.py` + `scripts/fuzz_battles.py`, `bridge/` e o `main.py` novo). Faltam o passo 5b (redes antigas como `Policy`) e o 6 (limpeza). As decisões da seção 5 foram confirmadas pelo dono com as recomendações (exceto a 7, da IA, que fica para a fase 5). Escrito depois de ler `main.py`, `data/team_builder.py`, `models/pokemon.py`, `battle/*` e o formato do catálogo.
 
 ## 1. Como as duas partes funcionam hoje
 
@@ -38,7 +38,7 @@ Regras: `vgc_ai/engine/**` continua sem importar `models/battle/data/ai` nem Ten
 2. **(feito)** **`engine/teams.py`**: gerador offline a partir do catálogo (pokédex atual, `learnsets` com origem Gen 9, abilities da espécie, itens registrados). Teste de legalidade: golpes ∈ learnset Gen 9, ability ∈ abilities da espécie, 4 golpes distintos, item existe.
 3. **(feito)** **`engine/actions.py`**: `legal_actions` (golpes com PP e sem disable/Choice lock/Taunt, alvos válidos por tipo de alvo, trocas permitidas por `can_switch`, Tera). Teste por cenário.
 4. **(feito)** **`scripts/fuzz_battles.py`**: milhares de batalhas aleatórias com sementes fixas (política aleatória sobre `legal_actions`). Critério: nenhuma exceção, toda batalha termina. É o jeito mais rápido de achar bugs do motor com times reais.
-5. **`bridge/`**: `Policy`, `runner`, adaptação das redes antigas; `main.py` chama o runner.
+5. **(feito)** **`bridge/`**: `Policy`, políticas aleatória e heurística, `runner`; `main.py` chama o runner (o fluxo antigo ficou atrás de `--legacy`). **5b (a fazer)**: adaptar as redes antigas à interface `Policy`.
 6. **Limpeza**: quando o caminho novo estiver estável, aposentar `battle/battle.py`, `models/move.py`, `models/ability.py`, `battle/weather.py`, `battle/terrain.py` e as dependências de PokéAPI/Firestore que sobrarem. A IA (estado, recompensa, treino) sobre `Action`/`TurnResult` é a fase 5.
 
 Os passos 1 a 4 não dependem do código antigo e podem ser feitos e testados sem internet.
@@ -79,3 +79,12 @@ Os passos 1 a 4 não dependem do código antigo e podem ser feitos e testados se
 - `taken_switches`: reservas que o parceiro já escolheu (duplas); `legal_replacements(battle, side)` lista quem pode entrar depois de um desmaio.
 - O fuzz (`simulate.random_actions`) agora escolhe só entre ações legais: 800 batalhas (400 singles e 400 duplas), 0 exceções e 0 sem fim (antes ~0,3% não terminava por enrolação).
 - Limites: não modela Imprison, Gravity, Heal Block e afins se eles não forem `disable_move`; golpes escolhidos que falharem na execução (sem alvo, por exemplo) só gastam o turno, como no jogo.
+
+## 8. A ponte (`vgc_ai/bridge/`) e o `main.py` novo (passo 5)
+
+- `bridge/policy.py`: `Policy` (interface: `select_team`, `choose_actions`, `choose_replacement`), `RandomPolicy`, `HeuristicPolicy`, `make_policy("random"|"heuristic")`.
+  - **`HeuristicPolicy`**: para cada Pokémon pontua as ações legais por **dano esperado** (fórmula do dano com STAB, efetividade, estágios, precisão e Tera; sem rolar dados e **sem efeitos colaterais**: não gasta item, não mexe no RNG nem nos logs), com bônus por nocaute e penalidade por bater no aliado. Status valem pouco (cura quando abaixo de 50%, setup, status no alvo, clima). Troca só se nenhum golpe passa de 4% do HP do alvo; Tera quando o melhor golpe é do tipo Tera.
+- `bridge/runner.py`: `play_match((política0, política1), seed, format, pool_size=6, bring=4)` gera 6 Pokémon por lado, cada política escolhe 4, e joga até acabar; `run_series(fábrica_a, fábrica_b, n, seed, format)` troca de lado a cada partida e devolve vitórias de A e B, empates e partidas sem fim.
+- `main.py`: `python main.py [--battles N] [--format singles|doubles] [--p1 heuristic] [--p2 random] [--seed S]`; `--legacy` roda o fluxo antigo (importa TensorFlow e Firebase só nesse caso; um teste garante que o caminho padrão não os importa).
+- Medição de sanidade (sementes fixas, lados alternados): heurística x aleatória = 49 a 11 em singles e 57 a 3 em duplas (60 partidas cada). Heurística x heurística (duplas, 40 partidas) = 24 a 16.
+- Limites: a heurística não prevê o adversário, não usa prioridade nem velocidade e ignora clima/itens de dano na estimativa. É só uma linha de base para medir a IA da fase 5.
