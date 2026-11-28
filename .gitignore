@@ -8,3 +8,4 @@ firebase-credentials.json
 # Modelos treinados
 models_saved/*
 !models_saved/.gitkeep
+CLAUDE.md
