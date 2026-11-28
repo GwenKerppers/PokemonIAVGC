@@ -9,7 +9,6 @@ Usa a PokéAPI (via `pokebase`) e o Firestore como fonte de dados, e TensorFlow 
 PokemonIAVGC/
 ├── main.py                     # ponto de entrada: simula partidas pelo motor novo (padrão) ou o fluxo antigo (--legacy)
 ├── requirements.txt
-├── CLAUDE.md                   # guia para o Claude em chats novos (leia primeiro)
 ├── scripts/
 │   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura, fuzz
 │   ├── fuzz_battles.py         # N batalhas aleatórias; lista exceções do motor
