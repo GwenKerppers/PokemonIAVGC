@@ -88,3 +88,20 @@ Os passos 1 a 4 não dependem do código antigo e podem ser feitos e testados se
 - `main.py`: `python main.py [--battles N] [--format singles|doubles] [--p1 heuristic] [--p2 random] [--seed S]`; `--legacy` roda o fluxo antigo (importa TensorFlow e Firebase só nesse caso; um teste garante que o caminho padrão não os importa).
 - Medição de sanidade (sementes fixas, lados alternados): heurística x aleatória = 49 a 11 em singles e 57 a 3 em duplas (60 partidas cada). Heurística x heurística (duplas, 40 partidas) = 24 a 16.
 - Limites: a heurística não prevê o adversário, não usa prioridade nem velocidade e ignora clima/itens de dano na estimativa. É só uma linha de base para medir a IA da fase 5.
+
+## 9. Base para a IA (fase 5): ações e observação (`engine/observe.py`)
+
+Independe do algoritmo (DQN, PPO...) e de qual biblioteca for usada; é só Python puro (listas de floats).
+
+**Ações, por Pokémon** (`ACTION_SIZE = 37`): `índice = slot_do_golpe * 8 + alvo * 2 + tera` (0..31) ou `32 + posição da reserva` (32..36). Alvo: 0 = adversário do slot 0, 1 = adversário do slot 1, 2 = aliado, 3 = sem escolha/si mesmo. Struggle usa o slot 0. `legal_mask(battle, pokemon, taken_switches)` devolve a máscara 0/1 e um dict índice -> `Action`; `decode_action` converte o índice escolhido em `Action` (KeyError se for ilegal). Em duplas a IA decide **um Pokémon por vez**, passando em `taken_switches` as reservas que o parceiro já escolheu.
+
+**Observação** (`OBS_SIZE = 478` floats, em 0..1; estágios em -1..1), do ponto de vista de um Pokémon (`observe(battle, side_index, pokemon)`):
+- campo: clima (one-hot), terreno, Trick Room, condições e hazards dos dois lados (camadas normalizadas), Tera ainda disponível para cada lado, reservas vivas do adversário;
+- quatro Pokémon em campo (o que age, o aliado e os dois adversários): presente, HP, tipos, Tera (revelada ou, para o dono, a escolhida), estágios, status e stats atuais;
+- os 4 golpes de quem age: usável (PP e trava), tipo, poder, categoria, precisão, prioridade, PP restante e **dano esperado contra cada adversário** (`engine/estimate.py`);
+- até 5 reservas: viva, HP, tipos e melhor dano esperado contra o adversário do slot 0.
+- **Informação perfeita**: os stats dos adversários aparecem; item e ability não. `feature_names()` lista o nome de cada posição (útil para depurar).
+
+Garantias testadas: ida e volta índice <-> ação sem colisões, tamanho e faixa do vetor em batalhas aleatórias (singles e duplas), e `observe`/`legal_mask` não alteram a batalha (RNG, logs, itens e HP intactos).
+
+Próximo passo da fase 5 (a decidir com o dono): ambiente de treino com recompensa (vitória/derrota, com ou sem HP restante), jogador de self-play e a escolha do algoritmo/biblioteca; a heurística da seção 8 serve de adversário e de medida de progresso.

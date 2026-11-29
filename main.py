@@ -45,7 +45,7 @@ def legacy_main():
 
     # Iniciar a batalha em dupla
     battle = Battle(trainer1, trainer2, battle_rules, battle_type="double")
-    battle.start_battle(num_battles=80)
+    battle.start_battle(num_battles=120)
 
     # Treinar modelos para ambos os treinadores após coleta de dados
     print("Treinando modelos para Ash e Gary...")
