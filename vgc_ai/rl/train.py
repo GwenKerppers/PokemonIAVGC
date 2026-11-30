@@ -47,6 +47,44 @@ def collect_demos(agent, env, episodes, *, seed=500_000):
     return wins / max(1, episodes)
 
 
+def collect_dagger(agent, env, episodes, *, beta=0.0, seed=700_000):
+    """DAgger: o agente joga `episodes` episódios e a heurística rotula cada estado visitado.
+
+    Em cada decisão, com probabilidade `beta` a ação executada é a da heurística; senão é a do
+    agente (gulosa). A heurística sempre diz qual teria sido a ação certa:
+    - se o agente executou essa ação, a transição completa vai para as demonstrações;
+    - se não, só (estado, máscara, ação certa) vai para os rótulos (recompensa e próximo estado não
+      valem para a ação rotulada).
+    Devolve `win_rate` do episódio (misturado, se `beta > 0`), `agreement` (fração das decisões
+    tomadas pelo agente em que ele escolheu o mesmo que a heurística; None se não houve nenhuma),
+    `decisions` e `labels`.
+    """
+    rng = random.Random(seed)
+    wins = decisions = agent_decisions = agreed = labels = 0
+    for ep in range(episodes):
+        obs, mask = env.reset(seed=seed + ep)
+        done = False
+        while not done:
+            expert = env.expert_index()
+            if beta and rng.random() < beta:
+                action = expert
+            else:
+                action = agent.act(obs, mask, greedy=True)
+                agent_decisions += 1
+                agreed += action == expert
+            next_obs, next_mask, reward, done, info = env.step(action)
+            if action == expert:
+                agent.add_demo(obs, mask, expert, reward, next_obs, next_mask, done)
+            else:
+                agent.add_label(obs, mask, expert)
+                labels += 1
+            decisions += 1
+            obs, mask = next_obs, next_mask
+        wins += env.winner == 0
+    return {"win_rate": wins / max(1, episodes), "decisions": decisions, "labels": labels,
+            "agreement": (agreed / agent_decisions) if agent_decisions else None}
+
+
 def evaluate(agent, opponent, n, *, format="singles", seed=10_000):
     """Joga `n` partidas completas (lados alternados) do agente guloso contra `opponent`."""
     from vgc_ai.bridge.dqn_policy import DQNPolicy

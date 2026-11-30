@@ -14,8 +14,8 @@ from vgc_ai.engine.observe import ACTION_SIZE, MOVE_ACTIONS, OBS_SIZE, feature_n
 from vgc_ai.rl.dqn import DQNAgent
 from vgc_ai.rl.env import BattleEnv
 from vgc_ai.rl.nn import MLP, Adam
-from vgc_ai.rl.replay import ReplayBuffer
-from vgc_ai.rl.train import collect_demos, evaluate, make_env, train
+from vgc_ai.rl.replay import LabelBuffer, ReplayBuffer
+from vgc_ai.rl.train import collect_dagger, collect_demos, evaluate, make_env, train
 
 
 def play_random(env, seed, rng):
@@ -95,6 +95,17 @@ class TestReplay(unittest.TestCase):
         obs, mask, act, rew, nobs, nmask, done = buf.sample(5, np.random.default_rng(0))
         self.assertEqual((obs.shape, mask.shape, nmask.shape, act.shape), ((5, 2), (5, 4), (5, 4), (5,)))
         self.assertEqual(mask.dtype, bool)
+
+
+class TestLabelBuffer(unittest.TestCase):
+    def test_ring_overwrites_and_samples(self):
+        buf = LabelBuffer(3, 4, 5)
+        for i in range(5):
+            buf.add(np.full(4, i), [1, 0, 0, 0, 0], i % 5)
+        self.assertEqual(len(buf), 3)
+        obs, mask, act = buf.sample(20, np.random.default_rng(0))
+        self.assertEqual((obs.shape, mask.shape, act.shape), ((20, 4), (20, 5), (20,)))
+        self.assertTrue(set(obs[:, 0].tolist()) <= {2.0, 3.0, 4.0})
 
 
 class TestAgent(unittest.TestCase):
@@ -187,6 +198,53 @@ class TestAgent(unittest.TestCase):
         only_demo.add_demo(np.ones(4), [1] * 5, 2, 0.0, np.ones(4), [1] * 5, False)
         cols, is_demo = only_demo._sample()
         self.assertTrue(is_demo.all())
+
+    def test_labels_enter_expert_share_without_td(self):
+        agent = self.agent(demo_ratio=0.5)
+        for i in range(10):
+            agent.remember(np.ones(4), [1] * 5, 1, 0.0, np.ones(4), [1] * 5, False)
+            agent.add_demo(np.ones(4), [1] * 5, 2, 0.0, np.ones(4), [1] * 5, False)
+            agent.add_label(np.ones(4), [1] * 5, 3)
+        self.assertEqual(agent.n_expert(), 20)
+        cols, is_demo, td = agent._sample(with_td=True)
+        self.assertEqual(len(is_demo), 8)
+        self.assertEqual(int(is_demo.sum()), 4)                       # metade do lote é especialista
+        act = cols[2]
+        self.assertTrue((act[~is_demo] == 1).all())                   # o resto vem do buffer do agente
+        self.assertEqual(set(act[is_demo].tolist()) <= {2, 3}, True)
+        self.assertTrue((td[~is_demo] == 1).all())
+        self.assertTrue((td[is_demo & (act == 3)] == 0).all())        # rótulo: sem TD
+        self.assertTrue((td[is_demo & (act == 2)] == 1).all())        # demonstração completa: com TD
+        _, _, pre_td = agent._sample(8, with_td=True)                  # o arranque usa só o especialista
+        self.assertEqual(len(pre_td), 8)
+
+    def test_labels_alone_make_the_agent_ready_and_trainable(self):
+        agent = self.agent(lr=5e-3, margin_weight=1.0)
+        rng = np.random.default_rng(7)
+        obs = rng.standard_normal((16, 4)).astype(np.float32)
+        mask = np.ones((16, 5), dtype=bool)
+        act = (np.arange(16) % 3 + 1).astype(np.int64)
+        for i in range(16):
+            agent.add_label(obs[i], mask[i], act[i])
+        self.assertTrue(agent.ready())
+        agent.pretrain(600)
+        greedy = [agent.act(obs[i], mask[i], greedy=True) for i in range(16)]
+        self.assertGreaterEqual(sum(g == a for g, a in zip(greedy, act)), 15)
+
+    def test_td_mask_zero_turns_off_the_td_term(self):
+        agent = self.agent(margin_weight=0.0)
+        rng = np.random.default_rng(1)
+        obs = rng.standard_normal((8, 4)).astype(np.float32)
+        mask = np.ones((8, 5), dtype=bool)
+        act = np.arange(8) % 5
+        rew = np.full(8, 5.0, dtype=np.float32)
+        before = [p.copy() for p in agent.online.params()]
+        loss = agent.learn_on(obs, mask, act, rew, obs, mask, np.ones(8, dtype=np.float32), td_mask=np.zeros(8))
+        self.assertEqual(loss, 0.0)
+        for b, a in zip(before, agent.online.params()):
+            self.assertTrue(np.array_equal(b, a))
+        loss = agent.learn_on(obs, mask, act, rew, obs, mask, np.ones(8, dtype=np.float32))     # sem máscara: aprende
+        self.assertGreater(loss, 0.0)
 
     def test_not_ready_returns_none(self):
         self.assertIsNone(self.agent(min_buffer=100).learn())
@@ -343,6 +401,36 @@ class TestTraining(unittest.TestCase):
         losses = agent.pretrain(30)
         self.assertLess(losses[-1], losses[0])
 
+    def test_collect_dagger_splits_demos_and_labels(self):
+        agent, env = self.tiny_agent(), BattleEnv(format="singles", opponent="random")
+        info = collect_dagger(agent, env, 4, beta=0.0, seed=5)
+        self.assertEqual(len(agent.demo) + len(agent.labels), info["decisions"])
+        self.assertEqual(len(agent.labels), info["labels"])
+        self.assertGreater(info["decisions"], 8)
+        self.assertTrue(0.0 <= info["agreement"] <= 1.0)
+        self.assertEqual(info["labels"], round(info["decisions"] * (1 - info["agreement"])))
+        self.assertTrue(((agent.labels.mask[:len(agent.labels)].sum(axis=1)) > 0).all())
+        for i in range(len(agent.labels)):                       # o rótulo é uma ação legal
+            self.assertTrue(agent.labels.mask[i, agent.labels.action[i]])
+
+    def test_collect_dagger_with_beta_one_follows_the_expert(self):
+        agent, env = self.tiny_agent(), BattleEnv(format="singles", opponent="random")
+        info = collect_dagger(agent, env, 3, beta=1.0, seed=6)
+        self.assertEqual((info["labels"], len(agent.labels)), (0, 0))
+        self.assertIsNone(info["agreement"])
+        self.assertEqual(len(agent.demo), info["decisions"])
+
+    def test_dagger_improves_agreement_with_the_expert(self):
+        agent, env = self.tiny_agent(), BattleEnv(format="singles", opponent="random")
+        collect_demos(agent, env, 6)
+        agent.pretrain(150)
+        first = collect_dagger(agent, env, 3, beta=0.0, seed=20)["agreement"]
+        for it in range(3):
+            collect_dagger(agent, env, 3, beta=0.0, seed=30 + it * 3)
+            agent.pretrain(150)
+        last = collect_dagger(agent, env, 3, beta=0.0, seed=20)["agreement"]
+        self.assertGreater(last, first)
+
     def test_make_env_with_several_opponents(self):
         env = make_env("singles", ["random", "heuristic"])
         total, _ = play_random(env, 2, random.Random(2))
@@ -377,6 +465,30 @@ class TestTraining(unittest.TestCase):
                                 "--eval-n", "2", "--log-every", "3", "--out", str(out)])
             self.assertTrue(out.exists())
         self.assertIn("Modelo salvo", buf.getvalue())
+
+    def test_training_script_runs_dagger(self):
+        import io
+        from contextlib import redirect_stdout
+        from scripts import train_dqn
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "dqn.npz"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                train_dqn.main(["--episodes", "0", "--demo-episodes", "3", "--pretrain-steps", "20", "--hidden", "16",
+                                "--dagger-iters", "2", "--dagger-episodes", "2", "--dagger-steps", "10",
+                                "--eval-n", "2", "--out", str(out)])
+            self.assertTrue(out.exists())
+        text = buf.getvalue()
+        self.assertIn("rodada  1", text)
+        self.assertIn("rodada  2", text)
+        self.assertIn("após o DAgger", text)
+
+    def test_dagger_needs_demos(self):
+        from contextlib import redirect_stderr
+        import io
+        from scripts import train_dqn
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            train_dqn.main(["--dagger-iters", "1"])
 
 
 if __name__ == "__main__":

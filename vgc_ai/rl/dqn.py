@@ -4,19 +4,20 @@ import json
 import numpy as np
 
 from vgc_ai.rl.nn import MLP, Adam
-from vgc_ai.rl.replay import ReplayBuffer
+from vgc_ai.rl.replay import LabelBuffer, ReplayBuffer
 
 
 class DQNAgent:
     def __init__(self, obs_size, action_size, *, hidden=(256, 128), lr=5e-4, gamma=0.99, batch_size=64,
                  buffer_size=20000, min_buffer=1000, target_every=500, eps_start=1.0, eps_end=0.05,
                  eps_decay_steps=20000, double=True, grad_clip=10.0, demo_ratio=0.25, margin=0.8,
-                 margin_weight=1.0, demo_capacity=20000, seed=0):
+                 margin_weight=1.0, demo_capacity=20000, label_capacity=60000, seed=0):
         self.cfg = dict(obs_size=obs_size, action_size=action_size, hidden=list(hidden), lr=lr, gamma=gamma,
                         batch_size=batch_size, buffer_size=buffer_size, min_buffer=min_buffer,
                         target_every=target_every, eps_start=eps_start, eps_end=eps_end,
                         eps_decay_steps=eps_decay_steps, double=double, grad_clip=grad_clip, demo_ratio=demo_ratio,
-                        margin=margin, margin_weight=margin_weight, demo_capacity=demo_capacity, seed=seed)
+                        margin=margin, margin_weight=margin_weight, demo_capacity=demo_capacity,
+                        label_capacity=label_capacity, seed=seed)
         self.obs_size, self.action_size = obs_size, action_size
         self.gamma, self.batch_size, self.min_buffer = gamma, batch_size, min_buffer
         self.target_every, self.double = target_every, double
@@ -29,6 +30,7 @@ class DQNAgent:
         self.opt = Adam(self.online.params(), lr=lr, clip=grad_clip)
         self.buffer = ReplayBuffer(buffer_size, obs_size, action_size)
         self.demo = ReplayBuffer(demo_capacity, obs_size, action_size)     # demonstrações (heurística)
+        self.labels = LabelBuffer(label_capacity, obs_size, action_size)   # rótulos do DAgger (só obs/máscara/ação)
         self.demo_ratio, self.margin, self.margin_weight = demo_ratio, margin, margin_weight
         self.act_steps = 0          # decisões tomadas (conta para a exploração)
         self.learn_steps = 0
@@ -63,8 +65,16 @@ class DQNAgent:
         """Transição de um especialista (a heurística): entra no buffer de demonstrações."""
         self.demo.add(obs, mask, action, reward, next_obs, next_mask, done)
 
+    def add_label(self, obs, mask, action):
+        """Rótulo do especialista para um estado visitado pelo agente (DAgger): a ação que a heurística
+        teria escolhido ali. Sem recompensa nem próximo estado, entra só na perda de margem."""
+        self.labels.add(obs, mask, action)
+
+    def n_expert(self):
+        return len(self.demo) + len(self.labels)
+
     def ready(self):
-        return len(self.buffer) + len(self.demo) >= max(self.min_buffer, self.batch_size)
+        return len(self.buffer) + self.n_expert() >= max(self.min_buffer, self.batch_size)
 
     def targets(self, reward, next_obs, next_mask, done):
         """Alvo de Bellman (Double DQN): ação escolhida pela rede online, valor da rede alvo."""
@@ -78,46 +88,69 @@ class DQNAgent:
         value = np.where(next_mask.any(axis=1), value, 0.0)          # estado terminal: sem ações
         return reward + self.gamma * (1.0 - done) * value
 
-    def _sample(self, n_demo=None):
-        """Lote misto: `demo_ratio` do lote vem das demonstrações (se houver)."""
+    def _expert_parts(self, n):
+        """`n` amostras do especialista: demonstrações completas e rótulos do DAgger, na proporção em
+        que cada buffer tem dados. Devolve [(colunas, máscara TD)]; rótulos têm máscara TD 0."""
+        n_demo_buf, n_lab_buf = len(self.demo), len(self.labels)
+        n_lab = int(round(n * n_lab_buf / (n_demo_buf + n_lab_buf))) if n_lab_buf else 0
+        if not n_demo_buf:
+            n_lab = n
+        n_dem = n - n_lab
+        parts = []
+        if n_dem:
+            parts.append((self.demo.sample(n_dem, self.rng), np.ones(n_dem, dtype=np.float32)))
+        if n_lab:
+            obs, mask, act = self.labels.sample(n_lab, self.rng)
+            cols = (obs, mask, act, np.zeros(n_lab, dtype=np.float32), np.zeros_like(obs),
+                    np.zeros_like(mask), np.ones(n_lab, dtype=np.float32))
+            parts.append((cols, np.zeros(n_lab, dtype=np.float32)))
+        return parts
+
+    def _sample(self, n_demo=None, with_td=False):
+        """Lote misto: `demo_ratio` do lote vem do especialista (demonstrações e rótulos, se houver).
+        Devolve (colunas, é_especialista) ou, com `with_td=True`, (colunas, é_especialista, máscara TD)."""
+        has_expert = self.n_expert() > 0
         if n_demo is None:
-            n_demo = int(self.batch_size * self.demo_ratio) if len(self.demo) else 0
-        n_demo = min(n_demo, self.batch_size) if len(self.demo) else 0
+            n_demo = int(self.batch_size * self.demo_ratio) if has_expert else 0
+        n_demo = min(n_demo, self.batch_size) if has_expert else 0
         n_agent = self.batch_size - n_demo if len(self.buffer) else 0
         if n_agent == 0:
             n_demo = self.batch_size
         parts = []
         if n_demo:
-            parts.append((self.demo.sample(n_demo, self.rng), np.ones(n_demo, dtype=bool)))
+            parts += [(cols, td, True) for cols, td in self._expert_parts(n_demo)]
         if n_agent:
-            parts.append((self.buffer.sample(n_agent, self.rng), np.zeros(n_agent, dtype=bool)))
+            parts.append((self.buffer.sample(n_agent, self.rng), np.ones(n_agent, dtype=np.float32), False))
         cols = [np.concatenate([p[0][k] for p in parts]) for k in range(7)]
-        return cols, np.concatenate([p[1] for p in parts])
+        is_demo = np.concatenate([np.full(len(p[1]), p[2], dtype=bool) for p in parts])
+        td = np.concatenate([p[1] for p in parts])
+        return (cols, is_demo, td) if with_td else (cols, is_demo)
 
     def learn(self):
         """Um passo de gradiente (TD + margem nas demonstrações); None se ainda não há dados."""
         if not self.ready():
             return None
-        cols, is_demo = self._sample()
-        return self.learn_on(*cols, is_demo=is_demo)
+        cols, is_demo, td = self._sample(with_td=True)
+        return self.learn_on(*cols, is_demo=is_demo, td_mask=td)
 
     def pretrain(self, steps):
-        """Treina só com as demonstrações (TD + margem): arranque a partir da heurística."""
+        """Treina só com o especialista (demonstrações e rótulos do DAgger; TD + margem)."""
         losses = []
         for _ in range(steps):
-            cols, is_demo = self._sample(self.batch_size)
-            losses.append(self.learn_on(*cols, is_demo=is_demo))
+            cols, is_demo, td = self._sample(self.batch_size, with_td=True)
+            losses.append(self.learn_on(*cols, is_demo=is_demo, td_mask=td))
         return losses
 
-    def learn_on(self, obs, mask, act, rew, next_obs, next_mask, done, is_demo=None):
+    def learn_on(self, obs, mask, act, rew, next_obs, next_mask, done, is_demo=None, td_mask=None):
         target = self.targets(rew, next_obs, next_mask, done)
         q, cache = self.online.forward(obs, keep=True)
         n = len(act)
         rows = np.arange(n)
         td = q[rows, act] - target
-        loss = float(np.where(np.abs(td) <= 1.0, 0.5 * td ** 2, np.abs(td) - 0.5).mean())   # Huber
+        weight = np.ones(n, dtype=np.float32) if td_mask is None else np.asarray(td_mask, dtype=np.float32)
+        loss = float((weight * np.where(np.abs(td) <= 1.0, 0.5 * td ** 2, np.abs(td) - 0.5)).mean())   # Huber
         dq = np.zeros_like(q)
-        dq[rows, act] = np.clip(td, -1.0, 1.0) / n
+        dq[rows, act] = weight * np.clip(td, -1.0, 1.0) / n
         if is_demo is not None and is_demo.any() and self.margin_weight:
             d = np.flatnonzero(is_demo)
             aug = np.where(mask[d], q[d] + self.margin, -np.inf)       # margem grande: Q(a) + l(a_E, a)
