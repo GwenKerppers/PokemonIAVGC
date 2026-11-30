@@ -109,20 +109,23 @@ class HeuristicPolicy(Policy):
         self.tera = tera
         self.switch_threshold = switch_threshold
 
+    def choose_for(self, battle, p, options):
+        """A melhor ação entre `options` (as ações legais de `p`)."""
+        moves = [a for a in options if a.kind == "move" and not a.terastallize]
+        scored = [(score_move(battle, p, a), -i, a) for i, a in enumerate(moves)]
+        best_score, _, best = max(scored, key=lambda x: (x[0], x[1]))
+        switches = [a for a in options if a.kind == "switch"]
+        if switches and best_score < self.switch_threshold:
+            return self._best_switch(battle, p, switches)
+        if self.tera and best.move.type == (p.tera_type or "") and best.move.category != "Status":
+            tera = [a for a in options if a.terastallize and a.move is best.move and a.target is best.target]
+            if tera:
+                return tera[0]
+        return best
+
     def choose_actions(self, battle, side_index):
-        def pick(p, options, taken):
-            moves = [a for a in options if a.kind == "move" and not a.terastallize]
-            scored = [(score_move(battle, p, a), -i, a) for i, a in enumerate(moves)]
-            best_score, _, best = max(scored, key=lambda x: (x[0], x[1]))
-            switches = [a for a in options if a.kind == "switch"]
-            if switches and best_score < self.switch_threshold:
-                return self._best_switch(battle, p, switches)
-            if self.tera and best.move.type == (p.tera_type or "") and best.move.category != "Status":
-                tera = [a for a in options if a.terastallize and a.move is best.move and a.target is best.target]
-                if tera:
-                    return tera[0]
-            return best
-        return _side_actions(battle, battle.sides[side_index], pick)
+        return _side_actions(battle, battle.sides[side_index],
+                             lambda p, options, taken: self.choose_for(battle, p, options))
 
     def _best_switch(self, battle, p, switches):
         foes = [f for f in battle.foes(p) if not f.fainted]
@@ -145,6 +148,9 @@ POLICIES = {"random": RandomPolicy, "heuristic": HeuristicPolicy}
 
 def make_policy(name, rng=None):
     """Cria uma política pelo nome ("random", "heuristic")."""
+    if name.startswith("dqn:"):                        # "dqn:caminho/do/modelo.npz"
+        from vgc_ai.bridge.dqn_policy import load_dqn_policy
+        return load_dqn_policy(name[4:])
     if name not in POLICIES:
         raise ValueError(f"Política desconhecida: {name}. Opções: {', '.join(sorted(POLICIES))}")
     cls = POLICIES[name]

@@ -1,0 +1,383 @@
+"""Aprendizado por reforço: rede numpy, buffer, DQN, ambiente, demonstrações e política DQN."""
+import random
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+import vgc_ai.engine.abilities  # noqa: F401
+from vgc_ai.bridge.dqn_policy import DQNPolicy
+from vgc_ai.bridge.policy import HeuristicPolicy, RandomPolicy, make_policy
+from vgc_ai.bridge.runner import play_match
+from vgc_ai.engine.observe import ACTION_SIZE, MOVE_ACTIONS, OBS_SIZE, feature_names
+from vgc_ai.rl.dqn import DQNAgent
+from vgc_ai.rl.env import BattleEnv
+from vgc_ai.rl.nn import MLP, Adam
+from vgc_ai.rl.replay import ReplayBuffer
+from vgc_ai.rl.train import collect_demos, evaluate, make_env, train
+
+
+def play_random(env, seed, rng):
+    obs, mask = env.reset(seed=seed)
+    done, total, kinds = False, 0.0, []
+    while not done:
+        kinds.append(env.decision_kind)
+        obs, mask, r, done, info = env.step(rng.choice([i for i, m in enumerate(mask) if m]))
+        total += r
+    return total, kinds
+
+
+class TestMLP(unittest.TestCase):
+    def test_gradient_matches_finite_differences(self):
+        rng = np.random.default_rng(0)
+        net = MLP((5, 7, 4), rng)
+        x = rng.standard_normal((6, 5)).astype(np.float64)
+        for i in range(len(net.W)):                         # float64 para a checagem numérica
+            net.W[i] = net.W[i].astype(np.float64)
+            net.b[i] = (rng.standard_normal(net.b[i].shape) * 0.1).astype(np.float64)
+        target = rng.standard_normal((6, 4))
+
+        def loss():
+            out = net.forward(x.astype(np.float64))
+            return float(0.5 * ((out - target) ** 2).sum())
+
+        out, cache = net.forward(x, keep=True)
+        grads = net.backward(cache, (out - target).astype(np.float64))
+        eps = 1e-5
+        for p, g in zip(net.params(), grads):
+            flat, gflat = p.reshape(-1), g.reshape(-1)
+            for k in rng.choice(len(flat), size=min(6, len(flat)), replace=False):
+                old = flat[k]
+                flat[k] = old + eps
+                up = loss()
+                flat[k] = old - eps
+                down = loss()
+                flat[k] = old
+                self.assertAlmostEqual((up - down) / (2 * eps), gflat[k], delta=1e-3 * max(1.0, abs(gflat[k])))
+
+    def test_adam_fits_a_small_regression(self):
+        rng = np.random.default_rng(1)
+        net = MLP((3, 16, 1), rng)
+        opt = Adam(net.params(), lr=1e-2)
+        x = rng.standard_normal((64, 3)).astype(np.float32)
+        y = (x[:, :1] * 2 - x[:, 1:2]).astype(np.float32)
+        first = None
+        for _ in range(400):
+            out, cache = net.forward(x, keep=True)
+            loss = float(((out - y) ** 2).mean())
+            first = first if first is not None else loss
+            opt.step(net.backward(cache, 2 * (out - y) / len(x)))
+        self.assertLess(loss, first * 0.1)
+
+    def test_clip_limits_the_update(self):
+        net = MLP((2, 2), np.random.default_rng(0))
+        before = [p.copy() for p in net.params()]
+        Adam(net.params(), lr=1.0, clip=1e-6).step([np.full_like(p, 1e6) for p in net.params()])
+        self.assertTrue(all(np.isfinite(p).all() for p in net.params()))
+        self.assertTrue(any((a != b).any() for a, b in zip(before, net.params())))
+
+    def test_copy_from(self):
+        rng = np.random.default_rng(2)
+        a, b = MLP((3, 4, 2), rng), MLP((3, 4, 2), rng)
+        b.copy_from(a)
+        x = rng.standard_normal((2, 3)).astype(np.float32)
+        np.testing.assert_allclose(a.forward(x), b.forward(x))
+
+
+class TestReplay(unittest.TestCase):
+    def test_ring_overwrites_and_samples(self):
+        buf = ReplayBuffer(3, 2, 4)
+        for i in range(5):
+            buf.add([i, i], [1, 0, 1, 0], i % 4, float(i), [i + 1, i + 1], [0, 1, 0, 1], i == 4)
+        self.assertEqual(len(buf), 3)
+        self.assertEqual(sorted(buf.reward.tolist()), [2.0, 3.0, 4.0])
+        obs, mask, act, rew, nobs, nmask, done = buf.sample(5, np.random.default_rng(0))
+        self.assertEqual((obs.shape, mask.shape, nmask.shape, act.shape), ((5, 2), (5, 4), (5, 4), (5,)))
+        self.assertEqual(mask.dtype, bool)
+
+
+class TestAgent(unittest.TestCase):
+    def agent(self, **kw):
+        kw.setdefault("hidden", (16,))
+        kw.setdefault("batch_size", 8)
+        kw.setdefault("min_buffer", 8)
+        return DQNAgent(4, 5, seed=0, **kw)
+
+    def test_actions_are_always_legal(self):
+        agent = self.agent(eps_start=1.0)
+        mask = [0, 1, 0, 1, 0]
+        picked = {agent.act(np.ones(4), mask) for _ in range(300)}
+        self.assertEqual(picked, {1, 3})
+        self.assertIn(agent.act(np.ones(4), mask, greedy=True), (1, 3))
+        with self.assertRaises(ValueError):
+            agent.act(np.ones(4), [0] * 5)
+
+    def test_greedy_picks_the_best_legal_q(self):
+        agent = self.agent()
+        agent.online.W[-1][...] = 0
+        agent.online.b[-1][...] = [9, 1, 5, 2, 7]
+        self.assertEqual(agent.act(np.ones(4), [0, 1, 1, 1, 0], greedy=True), 2)
+        self.assertEqual(agent.act(np.ones(4), [1, 0, 0, 0, 1], greedy=True), 0)
+
+    def test_epsilon_schedule(self):
+        agent = self.agent(eps_start=1.0, eps_end=0.1, eps_decay_steps=100)
+        self.assertEqual(agent.epsilon, 1.0)
+        agent.act_steps = 50
+        self.assertAlmostEqual(agent.epsilon, 0.55)
+        agent.act_steps = 1000
+        self.assertAlmostEqual(agent.epsilon, 0.1)
+
+    def test_double_dqn_target_and_terminal_handling(self):
+        agent = self.agent(gamma=0.5, double=True)
+        for net, bias in ((agent.online, [1, 8, 3, 0, 0]), (agent.target, [4, 2, 6, 0, 0])):
+            net.W[-1][...] = 0
+            net.b[-1][...] = bias
+        nobs = np.ones((3, 4), dtype=np.float32)
+        nmask = np.array([[1, 1, 1, 0, 0], [1, 0, 1, 0, 0], [0, 0, 0, 0, 0]], dtype=bool)
+        t = agent.targets(np.array([1.0, 1.0, 1.0], np.float32), nobs, nmask, np.array([0.0, 0.0, 0.0], np.float32))
+        # linha 0: online escolhe a ação 1 (8) -> alvo vale 2; linha 1: online entre {0,2} escolhe 2 (3) -> alvo 6;
+        # linha 2: sem ações legais (terminal) -> 0
+        np.testing.assert_allclose(t, [1 + 0.5 * 2, 1 + 0.5 * 6, 1.0])
+        done = agent.targets(np.array([1.0], np.float32), nobs[:1], nmask[:1], np.array([1.0], np.float32))
+        np.testing.assert_allclose(done, [1.0])
+        plain = self.agent(gamma=0.5, double=False)
+        plain.target.W[-1][...] = 0
+        plain.target.b[-1][...] = [4, 2, 6, 0, 0]
+        np.testing.assert_allclose(plain.targets(np.array([0.0], np.float32), nobs[:1], nmask[:1],
+                                                 np.array([0.0], np.float32)), [3.0])
+
+    def test_learning_fits_fixed_targets(self):
+        agent = self.agent(lr=5e-3, margin_weight=0.0)
+        rng = np.random.default_rng(3)
+        obs = rng.standard_normal((8, 4)).astype(np.float32)
+        mask = np.ones((8, 5), dtype=bool)
+        act = np.arange(8) % 5
+        rew = np.where(act == 2, 1.0, -1.0).astype(np.float32)
+        nobs = np.zeros_like(obs)
+        nmask = np.zeros((8, 5), dtype=bool)
+        done = np.ones(8, dtype=np.float32)
+        first = agent.learn_on(obs, mask, act, rew, nobs, nmask, done)
+        for _ in range(300):
+            last = agent.learn_on(obs, mask, act, rew, nobs, nmask, done)
+        self.assertLess(last, first * 0.05)
+
+    def test_margin_loss_makes_the_expert_action_win(self):
+        agent = self.agent(lr=5e-3, margin_weight=1.0)
+        rng = np.random.default_rng(4)
+        obs = rng.standard_normal((16, 4)).astype(np.float32)
+        mask = np.ones((16, 5), dtype=bool)
+        act = (np.arange(16) % 3 + 1).astype(np.int64)
+        rew = np.zeros(16, dtype=np.float32)
+        for i in range(16):
+            agent.add_demo(obs[i], mask[i], act[i], rew[i], np.zeros(4), np.zeros(5, dtype=bool), True)
+        agent.pretrain(600)
+        greedy = [agent.act(obs[i], mask[i], greedy=True) for i in range(16)]
+        self.assertGreaterEqual(sum(g == a for g, a in zip(greedy, act)), 15)
+
+    def test_mixed_batches_use_both_buffers(self):
+        agent = self.agent(demo_ratio=0.25)
+        for i in range(10):
+            agent.remember(np.ones(4), [1] * 5, 1, 0.0, np.ones(4), [1] * 5, False)
+            agent.add_demo(np.ones(4), [1] * 5, 2, 0.0, np.ones(4), [1] * 5, False)
+        cols, is_demo = agent._sample()
+        self.assertEqual((int(is_demo.sum()), len(is_demo)), (2, 8))
+        self.assertTrue((cols[2][is_demo] == 2).all() and (cols[2][~is_demo] == 1).all())
+        only_demo = self.agent()
+        only_demo.add_demo(np.ones(4), [1] * 5, 2, 0.0, np.ones(4), [1] * 5, False)
+        cols, is_demo = only_demo._sample()
+        self.assertTrue(is_demo.all())
+
+    def test_not_ready_returns_none(self):
+        self.assertIsNone(self.agent(min_buffer=100).learn())
+
+    def test_save_and_load_roundtrip(self):
+        agent = self.agent(eps_start=0.3, gamma=0.9)
+        agent.act_steps = 123
+        obs = np.linspace(-1, 1, 4).astype(np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "m.npz"
+            agent.save(path)
+            loaded = DQNAgent.load(path)
+        np.testing.assert_allclose(agent.q_values(obs), loaded.q_values(obs))
+        self.assertEqual((loaded.act_steps, loaded.gamma, loaded.eps_start), (123, 0.9, 0.3))
+
+    def test_solves_a_toy_contextual_bandit(self):
+        agent = DQNAgent(4, 4, hidden=(16,), lr=1e-2, batch_size=16, min_buffer=16, gamma=0.0,
+                         eps_start=1.0, eps_end=0.1, eps_decay_steps=500, seed=1)
+        mask = [1, 1, 1, 1]
+        rng = random.Random(0)
+        for _ in range(1500):
+            s = rng.randrange(4)
+            obs = np.eye(4, dtype=np.float32)[s]
+            a = agent.act(obs, mask)
+            r = 1.0 if a == (s + 1) % 4 else 0.0
+            agent.remember(obs, mask, a, r, np.zeros(4), [0] * 4, True)
+            agent.learn()
+        best = [agent.act(np.eye(4, dtype=np.float32)[s], mask, greedy=True) for s in range(4)]
+        self.assertEqual(best, [1, 2, 3, 0])
+
+
+class TestEnv(unittest.TestCase):
+    def test_reset_shapes_and_masks(self):
+        env = BattleEnv(format="singles", opponent="random")
+        obs, mask = env.reset(seed=1)
+        self.assertEqual((len(obs), len(mask)), (OBS_SIZE, ACTION_SIZE))
+        self.assertGreater(sum(mask), 0)
+        self.assertEqual(env.decision_kind, "action")
+
+    def test_illegal_action_and_finished_episode_raise(self):
+        env = BattleEnv(format="singles", opponent="random")
+        obs, mask = env.reset(seed=2)
+        illegal = next(i for i, m in enumerate(mask) if not m)
+        with self.assertRaises(ValueError):
+            env.step(illegal)
+        rng = random.Random(0)
+        done = False
+        while not done:
+            obs, mask, r, done, info = env.step(rng.choice([i for i, m in enumerate(mask) if m]))
+        with self.assertRaises(RuntimeError):
+            env.step(0)
+
+    def test_episode_reward_matches_outcome_without_shaping(self):
+        env = BattleEnv(format="singles", opponent="random", ko_bonus=0.0)
+        for seed in range(8):
+            total, _ = play_random(env, seed, random.Random(seed))
+            self.assertEqual(total, {0: 1.0, 1: -1.0, -1: 0.0}[env.winner])
+
+    def test_ko_bonus_adds_shaping(self):
+        plain = BattleEnv(format="singles", opponent="random", ko_bonus=0.0)
+        shaped = BattleEnv(format="singles", opponent="random", ko_bonus=0.1)
+        for seed in range(6):
+            a, _ = play_random(plain, seed, random.Random(seed))
+            b, _ = play_random(shaped, seed, random.Random(seed))
+            foes = sum(q.fainted for q in shaped.battle.sides[1].team)
+            mine = sum(q.fainted for q in shaped.battle.sides[0].team)
+            self.assertAlmostEqual(b, a + 0.1 * (foes - mine), places=6)
+
+    def test_hp_weight_shapes_the_reward(self):
+        env = BattleEnv(format="singles", opponent="random", ko_bonus=0.0, hp_weight=1.0)
+        base = BattleEnv(format="singles", opponent="random", ko_bonus=0.0)
+        diffs = []
+        for seed in range(6):
+            a, _ = play_random(base, seed, random.Random(seed))
+            b, _ = play_random(env, seed, random.Random(seed))
+            diffs.append(abs(b - a))
+        self.assertTrue(any(d > 1e-6 for d in diffs))
+
+    def test_doubles_decide_one_pokemon_at_a_time(self):
+        env = BattleEnv(format="doubles", opponent="random")
+        obs, mask = env.reset(seed=3)
+        self.assertEqual(env.decision_kind, "action")
+        obs2, mask2, r, done, info = env.step(next(i for i, m in enumerate(mask) if m))
+        self.assertFalse(done)
+        self.assertEqual(r, 0.0)
+        self.assertEqual(env.decision_kind, "action")                      # segundo Pokémon do mesmo turno
+        self.assertNotEqual(obs, obs2)
+
+    def test_replacement_decisions_only_offer_switches(self):
+        env = BattleEnv(format="singles", opponent="random")
+        seen = 0
+        for seed in range(20):
+            obs, mask = env.reset(seed=seed)
+            rng = random.Random(seed)
+            done = False
+            while not done:
+                if env.decision_kind == "replace":
+                    seen += 1
+                    self.assertTrue(all(i >= MOVE_ACTIONS for i, m in enumerate(mask) if m))
+                    self.assertGreater(sum(mask), 0)
+                    self.assertEqual(dict(zip(feature_names(), obs))["ativo.presente"], 0.0)
+                obs, mask, r, done, info = env.step(rng.choice([i for i, m in enumerate(mask) if m]))
+        self.assertGreater(seen, 0)
+
+    def test_deterministic_per_seed(self):
+        a, b = BattleEnv(format="singles", opponent="heuristic"), BattleEnv(format="singles", opponent="heuristic")
+        self.assertEqual(play_random(a, 5, random.Random(1)), play_random(b, 5, random.Random(1)))
+
+    def test_opponent_can_be_an_instance_or_a_factory(self):
+        for spec in (HeuristicPolicy(), lambda rng: RandomPolicy(rng)):
+            env = BattleEnv(format="singles", opponent=spec)
+            total, _ = play_random(env, 4, random.Random(4))
+            self.assertTrue(env.done)
+
+    def test_max_turns_truncates(self):
+        env = BattleEnv(format="singles", opponent="random", max_turns=1)
+        obs, mask = env.reset(seed=1)
+        obs, mask, r, done, info = env.step(next(i for i, m in enumerate(mask) if m))
+        self.assertTrue(done)
+        self.assertTrue(info.get("truncated") or "winner" in info)
+
+    def test_expert_index_is_legal(self):
+        env = BattleEnv(format="doubles", opponent="random")
+        obs, mask = env.reset(seed=7)
+        for _ in range(40):
+            idx = env.expert_index()
+            self.assertEqual(mask[idx], 1)
+            obs, mask, r, done, info = env.step(idx)
+            if done:
+                break
+
+    def test_bad_format(self):
+        with self.assertRaises(ValueError):
+            BattleEnv(format="triples")
+
+
+class TestTraining(unittest.TestCase):
+    def tiny_agent(self, **kw):
+        return DQNAgent(OBS_SIZE, ACTION_SIZE, hidden=(16,), batch_size=16, min_buffer=32, eps_decay_steps=200, seed=0, **kw)
+
+    def test_train_loop_runs_and_logs(self):
+        agent, env, rows = self.tiny_agent(), BattleEnv(format="singles", opponent="random"), []
+        hist = train(agent, env, 6, log_every=3, on_log=rows.append)
+        self.assertEqual((len(hist["returns"]), len(hist["wins"])), (6, 6))
+        self.assertEqual([r["episode"] for r in rows], [3, 6])
+        self.assertGreater(len(agent.buffer), 0)
+        self.assertGreater(len(hist["losses"]), 0)
+
+    def test_collect_demos_and_pretrain(self):
+        agent, env = self.tiny_agent(), BattleEnv(format="singles", opponent="random")
+        rate = collect_demos(agent, env, 5)
+        self.assertGreaterEqual(rate, 0.0)
+        self.assertGreater(len(agent.demo), 20)
+        losses = agent.pretrain(30)
+        self.assertLess(losses[-1], losses[0])
+
+    def test_make_env_with_several_opponents(self):
+        env = make_env("singles", ["random", "heuristic"])
+        total, _ = play_random(env, 2, random.Random(2))
+        self.assertTrue(env.done)
+
+    def test_dqn_policy_plays_a_full_match_and_loads_by_name(self):
+        agent = self.tiny_agent()
+        res = play_match((DQNPolicy(agent), HeuristicPolicy()), seed=11, format="singles")
+        self.assertTrue(res.finished)
+        res2 = play_match((HeuristicPolicy(), DQNPolicy(agent)), seed=12, format="doubles")
+        self.assertTrue(res2.finished)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "m.npz"
+            agent.save(path)
+            policy = make_policy(f"dqn:{path}")
+        self.assertIsInstance(policy, DQNPolicy)
+        self.assertTrue(play_match((policy, RandomPolicy(random.Random(1))), seed=13, format="singles").finished)
+
+    def test_evaluate_returns_a_tally(self):
+        out = evaluate(self.tiny_agent(), "random", 4, format="singles")
+        self.assertEqual(out["a"] + out["b"] + out["draws"] + out["unfinished"], 4)
+
+    def test_training_script_runs_end_to_end(self):
+        import io
+        from contextlib import redirect_stdout
+        from scripts import train_dqn
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "dqn.npz"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                train_dqn.main(["--episodes", "3", "--demo-episodes", "3", "--pretrain-steps", "20", "--hidden", "16",
+                                "--eval-n", "2", "--log-every", "3", "--out", str(out)])
+            self.assertTrue(out.exists())
+        self.assertIn("Modelo salvo", buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

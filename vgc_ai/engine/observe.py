@@ -69,6 +69,23 @@ def legal_mask(battle, p, taken_switches=(), include_tera=True):
     return mask, by_index
 
 
+def replacement_mask(battle, side):
+    """Máscara de troca forçada (depois de um desmaio): só os índices de reserva vivos.
+
+    Devolve (máscara, dict índice -> Pokémon). Use `observe` com o Pokémon desmaiado para
+    descrever o estado (o bloco "ativo" fica vazio e os golpes zerados).
+    """
+    mask = [0] * ACTION_SIZE
+    by_index = {}
+    reserves = reserve_list(side)
+    for q in battle.available_switches(side):
+        i = MOVE_ACTIONS + reserves.index(q)
+        if i < ACTION_SIZE:
+            mask[i] = 1
+            by_index[i] = q
+    return mask, by_index
+
+
 def decode_action(by_index, index):
     """A `Action` do índice escolhido (KeyError se o índice não for legal)."""
     return by_index[index]
@@ -180,8 +197,8 @@ def observe(battle, side_index, p):
     vec += [len(battle.available_switches(foe_side)) / MAX_RESERVES]
     for mon, own in ((p, True), (ally, True), (foes[0], False), (foes[1], False)):
         vec += _mon_block(battle, mon, own)
-    for slot in range(N_SLOTS):
-        vec += _move_block(battle, p, slot, foes)
+    for slot in range(N_SLOTS):                         # quem desmaiou (troca forçada) não tem golpes
+        vec += [0.0] * _MOVE_LEN if p.fainted else _move_block(battle, p, slot, foes)
     reserves = (reserve_list(own_side) + [None] * MAX_RESERVES)[:MAX_RESERVES]
     for r in reserves:
         vec += _reserve_block(battle, r, foes[0])

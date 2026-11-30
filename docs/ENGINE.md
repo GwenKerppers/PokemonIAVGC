@@ -134,4 +134,4 @@ e `TurnResult.winner` dá o vencedor. O histórico (`attacked_by`, `hurt_this_tu
 3. **(feita, com poucos itens pendentes)** Itens: base, 163 itens, golpes que mexem em item e abilities de item
    (`docs/partes/08-itens.md`). Restam só itens que dependem de natureza e de outras peças.
 4. **(feita)** Turno completo e ligado ao `main.py` pela ponte `vgc_ai/bridge/`; falta aposentar o `battle/` antigo (`docs/partes/09-fase4-ligacao.md`).
-5. IA (estado, recompensa e treino).
+5. IA (estado, recompensa e treino): ambiente e DQN feitos em `vgc_ai/rl/` (`docs/partes/10-ia-dqn.md`).

@@ -71,16 +71,17 @@ def _imports(path):
 
 
 def check_engine_isolation():
-    print("2. Isolamento do motor (vgc_ai/engine)")
+    print("2. Isolamento do motor e da IA (vgc_ai/engine, vgc_ai/rl)")
     bad = []
-    for path in sorted((ROOT / "vgc_ai" / "engine").rglob("*.py")):
-        for mod, line in _imports(path):
-            if mod.startswith(FORBIDDEN_PREFIXES):
-                bad.append(f"{path.relative_to(ROOT)}:{line} importa {mod}")
+    for pkg in ("engine", "rl"):
+        for path in sorted((ROOT / "vgc_ai" / pkg).rglob("*.py")):
+            for mod, line in _imports(path):
+                if mod.startswith(FORBIDDEN_PREFIXES):
+                    bad.append(f"{path.relative_to(ROOT)}:{line} importa {mod}")
     if bad:
-        fail("o motor importa código antigo/pesado:\n    " + "\n    ".join(bad))
+        fail("o motor/IA importa código antigo/pesado:\n    " + "\n    ".join(bad))
     else:
-        ok("o motor não importa models/battle/data/ai nem TensorFlow/Firebase/pokebase")
+        ok("engine e rl não importam models/battle/data/ai nem TensorFlow/Firebase/pokebase")
 
 
 def check_catalog():

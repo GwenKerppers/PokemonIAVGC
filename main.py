@@ -45,7 +45,7 @@ def legacy_main():
 
     # Iniciar a batalha em dupla
     battle = Battle(trainer1, trainer2, battle_rules, battle_type="double")
-    battle.start_battle(num_battles=120)
+    battle.start_battle(num_battles=80)
 
     # Treinar modelos para ambos os treinadores após coleta de dados
     print("Treinando modelos para Ash e Gary...")
@@ -82,7 +82,8 @@ def build_parser():
                         help="roda o fluxo antigo (PokéAPI + Firestore + TensorFlow)")
     parser.add_argument("--battles", type=int, default=20, help="número de partidas (padrão 20)")
     parser.add_argument("--format", choices=("singles", "doubles"), default="doubles")
-    parser.add_argument("--p1", default="heuristic", help="política do lado A: random ou heuristic")
+    parser.add_argument("--p1", default="heuristic",
+                        help="política do lado A: random, heuristic ou dqn:caminho/modelo.npz")
     parser.add_argument("--p2", default="random", help="política do lado B: random ou heuristic")
     parser.add_argument("--seed", type=int, default=0)
     return parser

@@ -12,6 +12,7 @@ Testes automatizados (`unittest`, sem dependências extras) do motor novo. Rodam
 | `test_abilities.py`, `test_abilities2.py` | abilities (dois arquivos, em duas levas de implementação) |
 | `test_items.py` | 1º lote de itens: acesso (Klutz/Embargo/Magic Room), Choice lock, poder, recuperação, berries, defesa, campo, Booster Energy, cobertura |
 | `test_teams.py` | gerador de times: filtros do pool, learnset com pré-evoluções, itens e EVs, determinismo, legalidade em 60 times do catálogo real |
+| `test_rl.py` | rede numpy (checagem numérica do gradiente), Adam, buffer, DQN (Double DQN, margem, máscara, salvar/carregar, bandit de brinquedo), ambiente (recompensa, trocas forçadas, duplas), demonstrações, `DQNPolicy` e o script de treino |
 | `test_observe.py` | codificação de ações (índices, máscara, ida e volta), conteúdo do vetor de observação, ausência de efeitos colaterais e propriedade em batalhas aleatórias |
 | `test_bridge.py` | políticas (aleatória e heurística), dano esperado sem efeitos colaterais, runner/partidas/séries e o `main.py` novo |
 | `test_actions.py` | `legal_actions`: PP, Struggle, trava Choice/Taunt/Vest, golpe obrigatório, trocas, preso, alvos em duplas |
@@ -52,7 +53,7 @@ python -m unittest discover -s tests -t .      # tudo
 python -m unittest tests.test_turn -v          # um arquivo
 python scripts/verify.py
 ```
-Em 2026-11-28: 649 testes, todos passando (abilities 116, bridge 28, observe 18, actions 24, teams 16, stats 15, simulate 3, commander_illusion 16, tera 26, copy_moves 26, item_abilities 25, items 57, moves 49, items_triggers 42, volatiles 41, item_moves 36, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
+Em 2026-11-28: 682 testes, todos passando (abilities 116, rl 33, bridge 28, observe 18, actions 24, teams 16, stats 15, simulate 3, commander_illusion 16, tera 26, copy_moves 26, item_abilities 25, items 57, moves 49, items_triggers 42, volatiles 41, item_moves 36, turn 40, charge_slots 30, special_moves 19, core 15, catalog 8).
 Nos testes de dano use atacante de tipo diferente do golpe (ex.: `types=("Water",)` com golpe Normal) para não somar STAB; `mk()` usa Normal por padrão.
 
 ## Estado e pendências
