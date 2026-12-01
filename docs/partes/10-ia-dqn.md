@@ -7,9 +7,9 @@ Primeira IA sobre o motor novo (fase 5). **Só numpy** (rede, retropropagação 
 |---|---|
 | `rl/env.py` | `BattleEnv`: o agente joga o lado 0 contra uma política do lado 1; `reset/step` devolvem `(obs, mask, ...)` |
 | `rl/nn.py` | `MLP` (ReLU, backprop manual) e `Adam` (com corte de gradiente) |
-| `rl/replay.py` | `ReplayBuffer` circular (obs, máscara, ação, recompensa, próxima obs/máscara, fim) e `LabelBuffer` (só obs, máscara e ação: rótulos do DAgger) |
-| `rl/dqn.py` | `DQNAgent`: Double DQN com máscara de ações, Huber, rede alvo, ε-gulosa, demonstrações e rótulos do DAgger com perda de margem (DQfD simplificado), `save/load` (`.npz`) |
-| `rl/train.py` | `train`, `collect_demos` (a heurística joga no lugar do agente), `collect_dagger` (o agente joga e a heurística rotula), `evaluate` (partidas completas), `make_env` |
+| `rl/replay.py` | `ReplayBuffer` circular (obs, máscara, ação, recompensa, próxima obs/máscara, fim) `LabelBuffer` (só obs, máscara e ação: rótulos do DAgger) e `NStepAccumulator` (retornos de n passos) |
+| `rl/dqn.py` | `DQNAgent` (e `FrozenAgent`, cópia congelada só para jogar): Double DQN com máscara de ações, Huber, rede alvo, ε-gulosa, demonstrações e rótulos do DAgger com perda de margem (DQfD simplificado), `save/load` (`.npz`) |
+| `rl/train.py` | `train`, `collect_demos` (a heurística joga no lugar do agente), `collect_dagger` (o agente joga e a heurística rotula), `evaluate` (partidas completas), `make_env`, `OpponentPool` (adversários-base e versões antigas do agente) |
 | `bridge/dqn_policy.py` | `DQNPolicy`: usa o agente como `Policy` (`main.py --p1 dqn:caminho.npz`) |
 | `scripts/train_dqn.py` | linha de comando de treino e avaliação |
 
@@ -19,6 +19,11 @@ A cópia pura da heurística (`collect_demos` + `pretrain`) só vê estados que 
 - Rótulo **não tem recompensa nem próximo estado válidos** (a ação rotulada não foi a executada), então entra só na perda de margem: `learn_on(..., td_mask=...)` zera o termo TD dessas amostras. O lote do especialista mistura `demo` e `labels` na proporção de tamanho dos buffers, tanto no `pretrain` quanto em `learn`.
 - No script, cada rodada faz `collect_dagger` com `beta = --dagger-beta * 0.5**rodada` e depois `--dagger-steps` passos de `pretrain`. `--dagger-iters` exige `--demo-episodes`. Os rótulos não são salvos no `.npz`.
 - Memória: cada transição de demonstração custa ~4,1 KB (obs 510 floats x2); cada rótulo ~2,0 KB. Ajuste `--demo-capacity` (20.000) e `--label-capacity` (60.000).
+
+## Reforço: n passos, self-play e `--init`
+- **Retornos de n passos** (`train(..., n_step=n)`, `--n-step`): a recompensa esparsa do fim do jogo chega mais rápido aos estados anteriores. `NStepAccumulator` junta os passos de cada episódio; a transição de `s_t` carrega `R = r_t + g*r_(t+1) + ... + g^(n-1)*r_(t+n-1)` e o estado `s_(t+n)`. Para não mudar o formato do buffer, a coluna `done` guarda `1 - g^(n-1)` nas janelas cheias (o alvo de Bellman `R + g*(1-done)*V` vira `R + g^n*V`), `1` nas que terminam o episódio e `0` com n = 1 (idêntico ao Q-learning de um passo). Cada decisão gera exatamente uma transição. Só o reforço usa n passos; demonstrações e DAgger continuam de um passo (cada amostra traz o seu desconto, então os dois convivem no mesmo lote).
+- **Adversários com versões antigas** (`OpponentPool`, `--self-play F`): com probabilidade `F` o episódio é jogado contra uma cópia congelada do agente (`agent.snapshot()` -> `FrozenAgent`, leve: só a rede), senão contra uma base (`--opponent`). A cada `--snapshot-every` episódios entra uma cópia nova; ficam as `--max-snapshots` mais recentes. O clone entra como primeira cópia. As bases continuam no sorteio como âncora e a validação do checkpoint continua sendo contra a heurística.
+- **`--init modelo.npz`**: parte dos pesos de um modelo salvo (a arquitetura vem do arquivo). Fluxo: treinar o clone uma vez (arranque + DAgger, `--out`) e rodar o reforço depois, com `--demo-episodes N --pretrain-steps 0` para recolher demonstrações novas (o âncora de margem do reforço) sem repetir o arranque. O modelo inicial é avaliado e validado como candidato a checkpoint, então o resultado final nunca é pior que ele pela validação.
 
 ## Avaliação e checkpoint
 - **Avaliação com intervalo de confiança.** O script imprime `135/300 (45%, IC95% 39%–51%)` (`describe_tally`, intervalo de Wilson). Com `n` partidas o desvio da taxa de vitória é ~`50/sqrt(n)` pontos: **~5 pontos com 100 partidas, ~3 com 300**. Diferenças menores que o intervalo não são resultado. `--eval-n` agora vale 200 por padrão.
@@ -45,13 +50,19 @@ python scripts/train_dqn.py --demo-episodes 1200 --pretrain-steps 6000 --episode
 
 # arranque + DAgger (sem fase de reforço: --episodes 0)
 python scripts/train_dqn.py --demo-episodes 1200 --pretrain-steps 6000 --dagger-iters 8 --dagger-episodes 400 \
-    --dagger-steps 3000 --episodes 0 --opponent random,heuristic --format singles --eval-n 100 \
-    --demo-capacity 40000 --checkpoint --eval-n 300 --out models_saved/dqn.npz   # --checkpoint: salva o melhor, não o último
+    --dagger-steps 3000 --episodes 0 --opponent random,heuristic --format singles \
+    --demo-capacity 40000 --checkpoint --eval-n 300 --out models_saved/clone.npz   # --checkpoint: salva o melhor, não o último
+
+# reforço a partir do clone: n passos + 50% dos episódios contra versões antigas do agente
+python scripts/train_dqn.py --init models_saved/clone.npz --demo-episodes 1200 --pretrain-steps 0 \
+    --demo-capacity 40000 --episodes 20000 --eps-start 0.1 --hp-weight 0.5 --n-step 3 --self-play 0.5 \
+    --snapshot-every 1500 --opponent random,heuristic --format singles --checkpoint --checkpoint-every 1500 \
+    --valid-n 300 --eval-n 500 --out models_saved/rl.npz
 
 # jogar o modelo salvo
 python main.py --p1 dqn:models_saved/dqn.npz --p2 heuristic --format singles --battles 50
 ```
-`models_saved/` está no `.gitignore`. Opções úteis: `--format doubles`, `--hidden 256,128`, `--lr`, `--gamma`, `--train-every`, `--ko-bonus`, `--eval-n` (partidas de avaliação por adversário; 0 pula), `--dagger-*`, `--demo-capacity`, `--label-capacity`, `--checkpoint`, `--valid-n`, `--checkpoint-every`. Se rodar reforço (`--episodes > 0`) depois do DAgger, use `--eps-start 0.1` para não jogar o modelo fora com exploração alta.
+`models_saved/` está no `.gitignore`. Opções úteis: `--format doubles`, `--hidden 256,128`, `--lr`, `--gamma`, `--train-every`, `--ko-bonus`, `--eval-n` (partidas de avaliação por adversário; 0 pula), `--dagger-*`, `--demo-capacity`, `--label-capacity`, `--checkpoint`, `--valid-n`, `--checkpoint-every`, `--init`, `--n-step`, `--self-play`, `--snapshot-every`, `--max-snapshots`. Se rodar reforço (`--episodes > 0`) depois do DAgger, use `--eps-start 0.1` para não jogar o modelo fora com exploração alta.
 
 ## Medições (singles, 4 Pokémon por lado, lados alternados; o ruído é de ±6 pontos com 60 partidas)
 | Agente | contra aleatória | contra heurística |
@@ -104,6 +115,16 @@ Diagnóstico por tipo de decisão, modelo salvo (150 episódios, 2.996 decisões
 
 Leitura: as flags resolveram o gargalo de **imitação** (concordância 65% → 82%, perda pela metade, e agora o DAgger faz a concordância subir a cada rodada). Em **vitórias** o resultado é o esperado de uma cópia: ~50% contra a própria heurística (48–51%, todos os intervalos se sobrepõem; os 9 checkpoints ficaram entre 48% e 52% na validação, então "DAgger 2" foi escolhido por uma diferença de ~3 pontos que é ruído). Imitar a heurística não passa de ~50% contra ela; para ir além é preciso reforço ou self-play. Ainda fracos: golpes de status quando o Pokémon tem um só golpe de dano (34%) e troca forçada (81%, abaixo dos 90% de antes; **causa não investigada**: em singles a heurística e a observação usam o mesmo critério, o melhor dano da reserva contra o adversário, então podem ser empates de valor ou o modelo salvo ser o da rodada 2, anterior às últimas). Modelos treinados com a observação de 478 floats não carregam mais (erro "retreine o modelo").
 
+**Reforço a partir do clone** (singles, `--hp-weight 0.5`, `--eps-start 0.1`, demonstrações novas de 1.200 episódios, mesmo clone nas três rodadas: 253/500 = 51% contra a heurística e 89% contra a aleatória; validação do clone: 52%). Todas as validações contra a heurística (`VALID_SEED`) depois do início ficaram **abaixo** do clone:
+
+| Variante | episódios | validações (contra a heurística) | último modelo, avaliação de 500 partidas |
+|---|---|---|---|
+| A: 1 passo, só `random,heuristic` (`lr` 5e-4) | 3.000 | 46–48% (200 partidas cada) | 228/500 (46%) contra a heurística; 87% contra a aleatória |
+| B: 3 passos + 50% contra versões antigas (`lr` 5e-4) | 3.000 | 44–48% (200 partidas cada) | 234/500 (47%) contra a heurística; 83% contra a aleatória |
+| C: como B, `lr` 1e-4, cópias a cada 1.500 | 12.000 (interrompido no 9.000: o processo foi encerrado) | 45–49% (300 partidas cada, 6 pontos de 1.500 em 1.500) | não chegou à avaliação final |
+
+Nas duas rodadas completas o checkpoint devolveu o modelo inicial (validação 52%), então o reforço não estragou o resultado salvo, mas **também não melhorou nada**: a diferença para o clone (~3–5 pontos para baixo) está no limite do ruído, e o B perdeu ~6 pontos contra a aleatória. Velocidade: ~0,08 s por episódio de reforço, 20.000 episódios levam ~25 min de CPU. Hipóteses (não testadas): os valores Q do clone vêm da perda de margem e não estão calibrados como retornos, então no início a perda TD desorganiza a política antes de aprender algo útil; correções plausíveis são aquecer só o crítico (política fixa) antes de liberar o reforço e manter a margem de demonstração forte e decrescente, em vez de fixa em 25% do lote. Se isso também falhar, o PPO costuma ser mais estável neste tipo de jogo.
+
 Leitura honesta: o DQN **do zero** ainda não aprende em 1.500 episódios (o jogo tem recompensa esparsa e muito ruído); o **arranque pela heurística** (com a observação enriquecida) leva o agente a ~88% contra a aleatória e ~50% contra a heurística (antes das flags eram ~75% e ~35%, medidas com poucas partidas); o refinamento por reforço de 1.500 episódios **não melhorou de forma mensurável**. Para passar da heurística vão ser necessários muito mais episódios (dezenas de milhares), mais demonstrações, ajuste de hiperparâmetros e, provavelmente, self-play. Tudo isso roda na CPU (cerca de 0,1 s por episódio de singles); se ficar lento, o próximo passo é trocar o backend por TensorFlow na GPU.
 
 ## Verificar
@@ -118,4 +139,6 @@ python scripts/verify.py                  # engine e rl não podem importar Tens
 - Feito (avaliação): intervalo de confiança nos relatórios, faixas de semente separadas para validação e avaliação, `--checkpoint` com `BestModel`.
 - Feito (observação): 8 flags por golpe (`OBS_SIZE` 478 → 510); concordância com a heurística 65% → 82%, vitórias contra ela ~50% (equivalente).
 - Próximo passo sugerido: reforço e self-play partindo do clone (ele já empata com a heurística; só o reforço pode passar de 50%). Usar `--checkpoint` com `--valid-n 300` ou mais, `--eps-start` baixo (0,05–0,1) e `--eval-n` de 500+ para enxergar ganhos de 3–5 pontos.
-- A fazer (a decidir com o dono): self-play (agente contra versões antigas de si mesmo), treino longo em duplas, ajuste de hiperparâmetros, backend TensorFlow/GPU, uma rede por jogador vs. uma por Pokémon (o código antigo usava uma por Pokémon).
+- Feito (reforço): retornos de n passos, self-play com versões antigas (`OpponentPool`/`FrozenAgent`) e `--init`; testados, **sem ganho mensurável em 3.000–9.000 episódios** (ver medições).
+- Próximo passo sugerido: aquecer só o crítico e margem decrescente antes do reforço; se falhar, PPO.
+- A fazer (a decidir com o dono): treino longo em duplas, ajuste de hiperparâmetros, backend TensorFlow/GPU, uma rede por jogador vs. uma por Pokémon (o código antigo usava uma por Pokémon).

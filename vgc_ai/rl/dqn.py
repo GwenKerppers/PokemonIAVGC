@@ -1,10 +1,26 @@
 """Agente DQN (Double DQN) com máscara de ações, em numpy."""
+import copy
 import json
 
 import numpy as np
 
 from vgc_ai.rl.nn import MLP, Adam
 from vgc_ai.rl.replay import LabelBuffer, ReplayBuffer
+
+
+class FrozenAgent:
+    """Cópia congelada da rede online, só para jogar (gulosa): serve de adversário no self-play.
+    Não tem buffers nem otimizador, então é leve; treinar o agente depois não a altera."""
+
+    def __init__(self, net):
+        self.net = net
+
+    def act(self, obs, mask, greedy=True):
+        legal = np.flatnonzero(np.asarray(mask))
+        if legal.size == 0:
+            raise ValueError("máscara sem ações legais")
+        q = self.net.forward(np.asarray(obs, dtype=np.float32)[None, :])[0]
+        return int(legal[np.argmax(q[legal])])
 
 
 class DQNAgent:
@@ -167,6 +183,10 @@ class DQNAgent:
         if self.learn_steps % self.target_every == 0:
             self.target.copy_from(self.online)
         return loss
+
+    def snapshot(self):
+        """`FrozenAgent` com os pesos atuais."""
+        return FrozenAgent(copy.deepcopy(self.online))
 
     # ------------------------------------------------------------------- pesos
     def get_weights(self):

@@ -3,6 +3,7 @@ import math
 import random
 
 from vgc_ai.rl.env import BattleEnv
+from vgc_ai.rl.replay import NStepAccumulator
 
 # Faixas de sementes das partidas de avaliação. Ficam longe das sementes de treino (episódios 0..,
 # demonstrações 500.000.., DAgger 700.000..) porque a semente também define os times: semente igual
@@ -53,17 +54,24 @@ class BestModel:
         agent.set_weights(self.weights)
 
 
-def train(agent, env, episodes, *, seed=0, train_every=4, log_every=100, on_log=None, on_episode=None):
+def train(agent, env, episodes, *, seed=0, train_every=4, log_every=100, on_log=None, on_episode=None, n_step=1):
     """Treina `episodes` episódios; devolve o histórico (retorno e vitória de cada um).
-    `on_episode(n)` é chamado ao fim de cada episódio (n = 1, 2, ...), por exemplo para validar."""
+    `on_episode(n)` é chamado ao fim de cada episódio (n = 1, 2, ...), por exemplo para validar.
+    Com `n_step > 1` o agente aprende com retornos de n passos (`NStepAccumulator`): a recompensa
+    esparsa do fim do jogo chega mais rápido aos estados anteriores."""
     returns, wins, losses = [], [], []
     for ep in range(episodes):
         obs, mask = env.reset(seed=seed + ep)
         done, total, steps = False, 0.0, 0
+        acc = NStepAccumulator(n_step, agent.gamma) if n_step > 1 else None
         while not done:
             action = agent.act(obs, mask)
             next_obs, next_mask, reward, done, info = env.step(action)
-            agent.remember(obs, mask, action, reward, next_obs, next_mask, done)
+            if acc is None:
+                agent.remember(obs, mask, action, reward, next_obs, next_mask, done)
+            else:
+                for transition in acc.push(obs, mask, action, reward, next_obs, next_mask, done):
+                    agent.remember(*transition)
             total += reward
             steps += 1
             if steps % train_every == 0 or done:
@@ -147,9 +155,41 @@ def evaluate(agent, opponent, n, *, format="singles", seed=EVAL_SEED):
                       seed=seed, format=format)
 
 
+class OpponentPool:
+    """Adversário sorteado a cada episódio: uma política-base (`random`, `heuristic`...) ou, com
+    probabilidade `self_play` (quando já existe alguma), uma versão antiga congelada do próprio agente.
+
+    Jogar contra versões antigas evita que o agente se ajuste só à heurística; as bases continuam
+    no sorteio como âncora. Guarda no máximo `max_snapshots` versões (as mais recentes).
+    É chamável (`rng -> Policy`), então vale como `opponent` do `BattleEnv`.
+    """
+
+    def __init__(self, base_names, self_play=0.5, max_snapshots=8):
+        if not 0.0 <= self_play <= 1.0:
+            raise ValueError("self_play deve estar entre 0 e 1")
+        self.base_names = list(base_names)
+        self.self_play = self_play
+        self.max_snapshots = max_snapshots
+        self.snapshots = []
+
+    def add_snapshot(self, agent):
+        self.snapshots.append(agent.snapshot())
+        del self.snapshots[:-self.max_snapshots]
+
+    def __call__(self, rng):
+        from vgc_ai.bridge.dqn_policy import DQNPolicy
+        from vgc_ai.bridge.policy import make_policy
+        if self.snapshots and rng.random() < self.self_play:
+            return DQNPolicy(rng.choice(self.snapshots))
+        return make_policy(rng.choice(self.base_names), rng)
+
+
 def make_env(format, opponents, **kw):
-    """Ambiente cujo adversário é sorteado a cada episódio entre os nomes de `opponents`."""
+    """Ambiente cujo adversário é sorteado a cada episódio entre os nomes de `opponents`
+    (ou o próprio `opponents`, se for chamável, como um `OpponentPool`)."""
     from vgc_ai.bridge.policy import make_policy
+    if callable(opponents):
+        return BattleEnv(format=format, opponent=opponents, **kw)
     names = list(opponents)
     if len(names) == 1:
         return BattleEnv(format=format, opponent=names[0], **kw)

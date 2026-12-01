@@ -5,6 +5,12 @@ Exemplos:
     python scripts/train_dqn.py --episodes 5000 --opponent random,heuristic --out models_saved/dqn.npz
     python main.py --p1 dqn:models_saved/dqn.npz --p2 heuristic          # joga o modelo salvo
 
+Reforço a partir de um clone, com retornos de n passos e adversários com versões antigas do agente
+(treine o clone uma vez com --out e depois rode o reforço longo com --init):
+    python scripts/train_dqn.py --init models_saved/clone.npz --demo-episodes 1200 --pretrain-steps 0 \\
+        --episodes 20000 --eps-start 0.1 --hp-weight 0.5 --n-step 3 --self-play 0.5 --snapshot-every 1000 \\
+        --opponent random,heuristic --checkpoint --checkpoint-every 1000 --out models_saved/rl.npz
+
 Checkpoint (guarda o melhor modelo em vez do último; escolhe por vitórias contra a heurística numa
 amostra de validação separada da avaliação final):
     python scripts/train_dqn.py --demo-episodes 1200 --pretrain-steps 6000 --dagger-iters 8 --episodes 0 \\
@@ -24,8 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import vgc_ai.engine.abilities  # noqa: E402,F401
 from vgc_ai.engine.observe import ACTION_SIZE, OBS_SIZE  # noqa: E402
 from vgc_ai.rl.dqn import DQNAgent  # noqa: E402
-from vgc_ai.rl.train import (VALID_SEED, BestModel, collect_dagger, collect_demos, describe_tally, evaluate,  # noqa: E402
-                             make_env, train)
+from vgc_ai.rl.train import (VALID_SEED, BestModel, OpponentPool, collect_dagger, collect_demos,  # noqa: E402
+                             describe_tally, evaluate, make_env, train)
 
 
 def main(argv=None):
@@ -53,6 +59,13 @@ def main(argv=None):
                     help="prob. de seguir a heurística na rodada 0; cai pela metade a cada rodada")
     ap.add_argument("--demo-capacity", type=int, default=20000, help="transições de demonstração guardadas")
     ap.add_argument("--label-capacity", type=int, default=60000, help="rótulos do DAgger guardados")
+    ap.add_argument("--init", help="parte dos pesos de um modelo salvo (use --demo-episodes e --pretrain-steps 0 "
+                                   "para recolher demonstrações novas sem repetir o arranque)")
+    ap.add_argument("--n-step", type=int, default=1, help="retornos de n passos no reforço (1 = Q-learning clássico)")
+    ap.add_argument("--self-play", type=float, default=0.0,
+                    help="fração dos episódios de reforço contra versões antigas do agente (0 = só os --opponent)")
+    ap.add_argument("--snapshot-every", type=int, default=500, help="episódios entre cópias congeladas do agente")
+    ap.add_argument("--max-snapshots", type=int, default=8, help="versões antigas guardadas (as mais recentes)")
     ap.add_argument("--eval-n", type=int, default=200, help="partidas de avaliação final por adversário (0 = pula)")
     ap.add_argument("--checkpoint", action="store_true",
                     help="valida durante o treino e salva o melhor modelo (não o último)")
@@ -60,15 +73,29 @@ def main(argv=None):
                     help="partidas de validação contra a heurística por checkpoint (100 é ruído demais: ±5 pontos)")
     ap.add_argument("--checkpoint-every", type=int, default=500, help="episódios de reforço entre validações")
     args = ap.parse_args(argv)
+    if args.n_step < 1 or not 0.0 <= args.self_play <= 1.0 or args.snapshot_every < 1 or args.max_snapshots < 1:
+        ap.error("--n-step e --snapshot-every precisam ser >= 1, --self-play entre 0 e 1 e --max-snapshots >= 1")
     if args.checkpoint and (args.valid_n < 1 or args.checkpoint_every < 1):
         ap.error("--valid-n e --checkpoint-every precisam ser >= 1")
     if args.dagger_iters and not args.demo_episodes:
         ap.error("--dagger-iters precisa de --demo-episodes (o DAgger parte do arranque pela heurística)")
 
-    env = make_env(args.format, args.opponent.split(","), ko_bonus=args.ko_bonus, hp_weight=args.hp_weight)
-    agent = DQNAgent(OBS_SIZE, ACTION_SIZE, hidden=tuple(int(x) for x in args.hidden.split(",")),
+    hidden = tuple(int(x) for x in args.hidden.split(","))
+    start = None
+    if args.init:
+        start = DQNAgent.load(args.init)
+        if (start.obs_size, start.action_size) != (OBS_SIZE, ACTION_SIZE):
+            ap.error(f"--init: o modelo foi treinado com observação de {start.obs_size} floats e {start.action_size} ações, "
+                     f"mas o motor atual usa {OBS_SIZE} e {ACTION_SIZE}: retreine o modelo")
+        hidden = tuple(start.cfg["hidden"])
+    pool = OpponentPool(args.opponent.split(","), self_play=args.self_play, max_snapshots=args.max_snapshots) \
+        if args.self_play > 0 else None
+    env = make_env(args.format, pool or args.opponent.split(","), ko_bonus=args.ko_bonus, hp_weight=args.hp_weight)
+    agent = DQNAgent(OBS_SIZE, ACTION_SIZE, hidden=hidden,
                      lr=args.lr, gamma=args.gamma, eps_decay_steps=args.eps_decay, eps_start=args.eps_start,
                      demo_capacity=args.demo_capacity, label_capacity=args.label_capacity, seed=args.seed)
+    if start is not None:
+        agent.set_weights(start.get_weights())
     t0 = time.time()
 
     def report(label):
@@ -91,10 +118,14 @@ def main(argv=None):
     if args.demo_episodes:
         rate = collect_demos(agent, env, args.demo_episodes, seed=args.seed * 1_000_003 + 500_000)
         print(f"Demonstrações: {len(agent.demo)} transições (a heurística venceu {rate:.0%} dos episódios)")
-        losses = agent.pretrain(args.pretrain_steps)
-        print(f"Arranque: {args.pretrain_steps} passos, perda {losses[0]:.3f} -> {losses[-1]:.3f} ({time.time() - t0:.0f}s)")
-        report("após o arranque")
-        validate("arranque")
+        if args.pretrain_steps:
+            losses = agent.pretrain(args.pretrain_steps)
+            print(f"Arranque: {args.pretrain_steps} passos, perda {losses[0]:.3f} -> {losses[-1]:.3f} ({time.time() - t0:.0f}s)")
+            report("após o arranque")
+            validate("arranque")
+    if start is not None:
+        report("modelo inicial")
+        validate("inicial")
     if args.dagger_iters:
         print(f"DAgger: {args.dagger_iters} rodadas de {args.dagger_episodes} episódios, {args.dagger_steps} passos cada")
         for it in range(args.dagger_iters):
@@ -107,19 +138,27 @@ def main(argv=None):
                   f"(total {len(agent.labels)})  perda {sum(losses[-200:]) / len(losses[-200:]):.3f}  ({time.time() - t0:.0f}s)")
             validate(f"DAgger {it + 1}")
         report("após o DAgger")
-    print(f"Treinando {args.episodes} episódios ({args.format}) contra {args.opponent}...")
+    extra = f", n-step {args.n_step}" if args.n_step > 1 else ""
+    extra += f", {args.self_play:.0%} contra versões antigas do agente" if pool is not None else ""
+    print(f"Treinando {args.episodes} episódios ({args.format}) contra {args.opponent}{extra}...")
 
     def log(row):
         loss = "-" if row["loss"] is None else f"{row['loss']:.4f}"
         print(f"  ep {row['episode']:>6}  vitórias {row['win_rate']:.0%}  retorno {row['avg_return']:+.2f}  "
               f"ε {row['epsilon']:.2f}  perda {loss}  ({time.time() - t0:.0f}s)")
 
+    if pool is not None and (start is not None or args.demo_episodes):      # o agente já sabe jogar: vira o 1º adversário
+        pool.add_snapshot(agent)
+
     def on_episode(n):
-        if n % args.checkpoint_every == 0 or n == args.episodes:
+        if pool is not None and n % args.snapshot_every == 0:
+            pool.add_snapshot(agent)
+            print(f"  cópia do agente no episódio {n} (versões antigas: {len(pool.snapshots)})")
+        if args.checkpoint and (n % args.checkpoint_every == 0 or n == args.episodes):
             validate(f"reforço {n}")
 
     train(agent, env, args.episodes, seed=args.seed * 1_000_003, train_every=args.train_every, log_every=args.log_every,
-          on_log=log, on_episode=on_episode if args.checkpoint else None)
+          on_log=log, on_episode=on_episode if (args.checkpoint or pool is not None) else None, n_step=args.n_step)
     final_label = "último modelo"
     if args.checkpoint and best.weights is not None:
         if best.label != last_validated[0]:

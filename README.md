@@ -12,7 +12,7 @@ PokemonIAVGC/
 ├── CLAUDE.md                   # guia para o Claude em chats novos (leia primeiro)
 ├── scripts/
 │   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura, fuzz
-│   ├── train_dqn.py            # treina e avalia o agente DQN (demonstrações, DAgger, reforço)
+│   ├── train_dqn.py            # treina e avalia o agente DQN (demonstrações, DAgger, reforço, self-play)
 │   ├── fuzz_battles.py         # N batalhas aleatórias; lista exceções do motor
 │   ├── coverage_report.py, moves_report.py, items_report.py   # geram os relatórios em docs/
 │   ├── seed_pokemon_types.py   # popula o Firestore com os tipos dos Pokémon

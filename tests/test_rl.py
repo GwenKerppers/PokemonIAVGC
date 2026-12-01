@@ -11,11 +11,11 @@ from vgc_ai.bridge.dqn_policy import DQNPolicy
 from vgc_ai.bridge.policy import HeuristicPolicy, RandomPolicy, make_policy
 from vgc_ai.bridge.runner import play_match
 from vgc_ai.engine.observe import ACTION_SIZE, MOVE_ACTIONS, OBS_SIZE, feature_names
-from vgc_ai.rl.dqn import DQNAgent
+from vgc_ai.rl.dqn import DQNAgent, FrozenAgent
 from vgc_ai.rl.env import BattleEnv
 from vgc_ai.rl.nn import MLP, Adam
-from vgc_ai.rl.replay import LabelBuffer, ReplayBuffer
-from vgc_ai.rl.train import (EVAL_SEED, VALID_SEED, BestModel, collect_dagger, collect_demos, describe_tally,
+from vgc_ai.rl.replay import LabelBuffer, NStepAccumulator, ReplayBuffer
+from vgc_ai.rl.train import (EVAL_SEED, VALID_SEED, BestModel, OpponentPool, collect_dagger, collect_demos, describe_tally,
                              evaluate, make_env, train, wilson_interval)
 
 
@@ -170,6 +170,54 @@ class TestEvaluationHelpers(unittest.TestCase):
         snap = a.get_weights()
         snap[0][...] = 0.0                                              # é cópia: não mexe no agente
         self.assertFalse(np.array_equal(a.online.params()[0], snap[0]))
+
+
+class TestNStep(unittest.TestCase):
+    @staticmethod
+    def feed(acc, rewards, last_done=True):
+        out = []
+        for t, r in enumerate(rewards):
+            done = last_done and t == len(rewards) - 1
+            out += acc.push(f"s{t}", f"m{t}", t, r, f"s{t + 1}", f"m{t + 1}", done)
+        return out
+
+    def test_one_step_is_the_plain_transition(self):
+        out = self.feed(NStepAccumulator(1, 0.5), [1.0, 2.0, 4.0])
+        self.assertEqual([(t[0], t[2], t[3], t[4], t[6]) for t in out],
+                         [("s0", 0, 1.0, "s1", 0.0), ("s1", 1, 2.0, "s2", 0.0), ("s2", 2, 4.0, "s3", 1.0)])
+
+    def test_three_step_returns_and_terminal_flush(self):
+        out = self.feed(NStepAccumulator(3, 0.5), [1.0, 2.0, 4.0, 8.0, 16.0])
+        got = [(t[0], round(t[3], 6), t[4], t[6]) for t in out]
+        self.assertEqual(got, [
+            ("s0", 1 + 0.5 * 2 + 0.25 * 4, "s3", 0.75),        # janela cheia: alvo R + g^3 V (done guarda 1 - g^2)
+            ("s1", 2 + 0.5 * 4 + 0.25 * 8, "s4", 0.75),
+            ("s2", 4 + 0.5 * 8 + 0.25 * 16, "s5", 1.0),        # a janela que atinge o fim já é terminal
+            ("s3", 8 + 0.5 * 16, "s5", 1.0),
+            ("s4", 16.0, "s5", 1.0)])
+
+    def test_every_step_yields_exactly_one_transition(self):
+        for n in (1, 2, 3, 5):
+            for length in (1, 2, 4, 9):
+                out = self.feed(NStepAccumulator(n, 0.9), [1.0] * length)
+                self.assertEqual(len(out), length, (n, length))
+                self.assertEqual([t[2] for t in out], list(range(length)))        # na ordem, sem pular nenhum
+
+    def test_accumulator_is_reusable_across_episodes_and_validates_n(self):
+        acc = NStepAccumulator(3, 0.5)
+        self.feed(acc, [1.0, 1.0])
+        self.assertEqual(len(acc.window), 0)
+        with self.assertRaises(ValueError):
+            NStepAccumulator(0, 0.5)
+
+    def test_target_uses_gamma_to_the_n(self):
+        agent = DQNAgent(4, 5, hidden=(8,), gamma=0.5, seed=0)
+        obs = np.linspace(-1, 1, 4).astype(np.float32)[None, :]
+        mask = np.ones((1, 5), dtype=bool)
+        one = agent.targets(np.array([0.0]), obs, mask, np.array([0.0]))             # g * V
+        three = agent.targets(np.array([3.0]), obs, mask, np.array([0.75]))          # R + g^3 * V
+        self.assertAlmostEqual(float(three[0]), 3.0 + 0.25 * float(one[0]), places=5)
+        self.assertAlmostEqual(float(agent.targets(np.array([3.0]), obs, mask, np.array([1.0]))[0]), 3.0)
 
 
 class TestAgent(unittest.TestCase):
@@ -495,6 +543,62 @@ class TestTraining(unittest.TestCase):
         last = collect_dagger(agent, env, 3, beta=0.0, seed=20)["agreement"]
         self.assertGreater(last, first)
 
+    def test_train_with_n_step_stores_one_transition_per_decision(self):
+        for n in (1, 3):
+            agent, env = self.tiny_agent(), BattleEnv(format="singles", opponent="random")
+            train(agent, env, 3, n_step=n)
+            self.assertEqual(len(agent.buffer), agent.act_steps, n)          # cada decisão vira uma transição
+            allowed = np.array([0.0, 1.0, 1 - agent.gamma ** (n - 1)])
+            done = agent.buffer.done[:len(agent.buffer)]
+            self.assertTrue(all(np.isclose(d, allowed, atol=1e-6).any() for d in done))       # 0, 1 ou 1 - g^(n-1)
+            if n == 3:
+                self.assertTrue(np.isclose(done, 1 - agent.gamma ** 2, atol=1e-6).any())      # houve janela cheia
+
+    def test_frozen_agent_ignores_later_training_and_respects_the_mask(self):
+        agent = self.tiny_agent()
+        frozen = agent.snapshot()
+        self.assertIsInstance(frozen, FrozenAgent)
+        obs = np.linspace(-1, 1, OBS_SIZE).astype(np.float32)
+        mask = np.zeros(ACTION_SIZE, dtype=bool)
+        mask[[3, 7, 9]] = True
+        before = frozen.act(obs, mask, greedy=True)
+        self.assertIn(before, (3, 7, 9))
+        for w in agent.online.params():
+            w += 1.0                                                           # o agente muda...
+        self.assertEqual(frozen.act(obs, mask, greedy=True), before)           # ...a cópia não
+        self.assertFalse(np.array_equal(frozen.net.params()[0], agent.online.params()[0]))
+        with self.assertRaises(ValueError):
+            frozen.act(obs, np.zeros(ACTION_SIZE, dtype=bool))
+
+    def test_opponent_pool_mixes_bases_and_snapshots(self):
+        agent = self.tiny_agent()
+        pool = OpponentPool(["random", "heuristic"], self_play=0.5, max_snapshots=2)
+        kinds = {type(pool(random.Random(i))).__name__ for i in range(30)}
+        self.assertEqual(kinds, {"RandomPolicy", "HeuristicPolicy"})            # sem cópias: só as bases
+        for _ in range(3):
+            pool.add_snapshot(agent)
+        self.assertEqual(len(pool.snapshots), 2)                                 # guarda só as mais recentes
+        kinds = {type(pool(random.Random(i))).__name__ for i in range(60)}
+        self.assertEqual(kinds, {"RandomPolicy", "HeuristicPolicy", "DQNPolicy"})
+        only_self = OpponentPool(["random"], self_play=1.0)
+        only_self.add_snapshot(agent)
+        self.assertTrue(all(isinstance(only_self(random.Random(i)), DQNPolicy) for i in range(10)))
+        with self.assertRaises(ValueError):
+            OpponentPool(["random"], self_play=1.5)
+
+    def test_env_plays_full_episodes_against_a_pool(self):
+        agent = self.tiny_agent()
+        pool = OpponentPool(["heuristic"], self_play=1.0)
+        pool.add_snapshot(agent)
+        env = make_env("singles", pool)
+        for seed in (1, 2):
+            obs, mask = env.reset(seed=seed)
+            done, steps = False, 0
+            while not done and steps < 500:
+                obs, mask, _, done, _ = env.step(int(np.flatnonzero(mask)[0]))
+                steps += 1
+            self.assertTrue(done)
+
     def test_on_episode_callback(self):
         agent, env, seen = self.tiny_agent(), BattleEnv(format="singles", opponent="random"), []
         train(agent, env, 4, on_episode=seen.append)
@@ -598,6 +702,54 @@ class TestTraining(unittest.TestCase):
         from scripts import train_dqn
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             train_dqn.main(["--checkpoint", "--valid-n", "0"])
+
+    def test_script_reinforcement_from_init_with_n_step_and_self_play(self):
+        import io
+        from contextlib import redirect_stdout
+        from scripts import train_dqn
+        with tempfile.TemporaryDirectory() as tmp:
+            clone, out = Path(tmp) / "clone.npz", Path(tmp) / "rl.npz"
+            with redirect_stdout(io.StringIO()):
+                train_dqn.main(["--episodes", "0", "--demo-episodes", "3", "--pretrain-steps", "20", "--hidden", "16",
+                                "--eval-n", "0", "--out", str(clone)])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                agent = train_dqn.main(["--init", str(clone), "--demo-episodes", "2", "--pretrain-steps", "0",
+                                        "--episodes", "4", "--eps-start", "0.1", "--n-step", "3", "--self-play", "0.5",
+                                        "--snapshot-every", "2", "--checkpoint", "--checkpoint-every", "2",
+                                        "--valid-n", "2", "--eval-n", "2", "--out", str(out)])
+            self.assertTrue(out.exists())
+            first = DQNAgent.load(clone)
+        text = buf.getvalue()
+        self.assertNotIn("Arranque:", text)                                     # --pretrain-steps 0 não repete o arranque
+        self.assertIn("modelo inicial", text)
+        self.assertIn("validação [inicial]", text)
+        self.assertIn("n-step 3", text)
+        self.assertIn("contra versões antigas do agente", text)
+        self.assertIn("cópia do agente no episódio 2", text)
+        self.assertIn("cópia do agente no episódio 4", text)
+        self.assertEqual(agent.cfg["hidden"], first.cfg["hidden"])               # a arquitetura vem do modelo inicial
+        self.assertGreater(len(agent.buffer), 0)
+
+    def test_script_init_rejects_a_model_with_another_observation(self):
+        import io
+        from contextlib import redirect_stderr
+        from scripts import train_dqn
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "old.npz"
+            DQNAgent(OBS_SIZE - 32, ACTION_SIZE, hidden=(8,), seed=0).save(old)
+            err = io.StringIO()
+            with redirect_stderr(err), self.assertRaises(SystemExit):
+                train_dqn.main(["--init", str(old), "--episodes", "0"])
+        self.assertIn("retreine", err.getvalue())
+
+    def test_script_validates_the_new_options(self):
+        import io
+        from contextlib import redirect_stderr
+        from scripts import train_dqn
+        for bad in (["--n-step", "0"], ["--self-play", "1.5"], ["--snapshot-every", "0"], ["--max-snapshots", "0"]):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                train_dqn.main(bad)
 
     def test_dagger_needs_demos(self):
         from contextlib import redirect_stderr
