@@ -36,5 +36,11 @@ class DQNPolicy(Policy):
 
 
 def load_dqn_policy(path):
+    """Carrega um modelo salvo; falha com mensagem clara se ele foi treinado com outra observação/ação."""
+    from vgc_ai.engine.observe import ACTION_SIZE, OBS_SIZE
     from vgc_ai.rl.dqn import DQNAgent
-    return DQNPolicy(DQNAgent.load(path))
+    agent = DQNAgent.load(path)
+    if (agent.obs_size, agent.action_size) != (OBS_SIZE, ACTION_SIZE):
+        raise ValueError(f"o modelo {path} foi treinado com observação de {agent.obs_size} floats e {agent.action_size} "
+                         f"ações, mas o motor atual usa {OBS_SIZE} e {ACTION_SIZE}: retreine o modelo")
+    return DQNPolicy(agent)

@@ -95,12 +95,12 @@ Independe do algoritmo (DQN, PPO...) e de qual biblioteca for usada; é só Pyth
 
 **Ações, por Pokémon** (`ACTION_SIZE = 37`): `índice = slot_do_golpe * 8 + alvo * 2 + tera` (0..31) ou `32 + posição da reserva` (32..36). Alvo: 0 = adversário do slot 0, 1 = adversário do slot 1, 2 = aliado, 3 = sem escolha/si mesmo. Struggle usa o slot 0. `legal_mask(battle, pokemon, taken_switches)` devolve a máscara 0/1 e um dict índice -> `Action`; `decode_action` converte o índice escolhido em `Action` (KeyError se for ilegal). Em duplas a IA decide **um Pokémon por vez**, passando em `taken_switches` as reservas que o parceiro já escolheu.
 
-**Observação** (`OBS_SIZE = 478` floats, em 0..1; estágios em -1..1), do ponto de vista de um Pokémon (`observe(battle, side_index, pokemon)`):
+**Observação** (`OBS_SIZE = 510` floats, em 0..1; estágios em -1..1), do ponto de vista de um Pokémon (`observe(battle, side_index, pokemon)`):
 - campo: clima (one-hot), terreno, Trick Room, condições e hazards dos dois lados (camadas normalizadas), Tera ainda disponível para cada lado, reservas vivas do adversário;
 - quatro Pokémon em campo (o que age, o aliado e os dois adversários): presente, HP, tipos, Tera (revelada ou, para o dono, a escolhida), estágios, status e stats atuais;
-- os 4 golpes de quem age: usável (PP e trava), tipo, poder, categoria, precisão, prioridade, PP restante e **dano esperado contra cada adversário** (`engine/estimate.py`);
+- os 4 golpes de quem age: usável (PP e trava), tipo, poder, categoria, precisão, prioridade, PP restante, **dano esperado contra cada adversário** (`engine/estimate.py`) e **o que o golpe faz**: `nocaute_foe0/1` (o dano esperado, com precisão, chega a 95% do HP atual do alvo), `cura`, `boost_proprio` (sobe estágios de quem usa), `reduz_alvo` (baixa estágios do alvo, só golpes de status), `status_alvo`, `campo` (clima, terreno, condição de lado, Trick Room) e `tipo_tera` (o tipo do golpe é o Tera type e o Tera ainda está disponível). São propriedades do golpe, não notas da heurística;
 - até 5 reservas: viva, HP, tipos e melhor dano esperado contra o adversário do slot 0.
-- **Informação perfeita**: os stats dos adversários aparecem; item e ability não. `feature_names()` lista o nome de cada posição (útil para depurar).
+- **Informação perfeita**: os stats dos adversários aparecem; item e ability não. `feature_names()` lista o nome de cada posição (útil para depurar). Mudar a observação muda `OBS_SIZE` e invalida modelos salvos: `load_dqn_policy` recusa um modelo de outro tamanho com a mensagem "retreine o modelo".
 
 Garantias testadas: ida e volta índice <-> ação sem colisões, tamanho e faixa do vetor em batalhas aleatórias (singles e duplas), e `observe`/`legal_mask` não alteram a batalha (RNG, logs, itens e HP intactos).
 

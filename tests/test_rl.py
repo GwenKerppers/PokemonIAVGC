@@ -524,6 +524,16 @@ class TestTraining(unittest.TestCase):
         self.assertIsInstance(policy, DQNPolicy)
         self.assertTrue(play_match((policy, RandomPolicy(random.Random(1))), seed=13, format="singles").finished)
 
+    def test_loading_a_model_from_another_observation_gives_a_clear_error(self):
+        old = DQNAgent(OBS_SIZE - 32, ACTION_SIZE, hidden=(8,), seed=0)       # observação anterior às flags dos golpes
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "old.npz"
+            old.save(path)
+            with self.assertRaises(ValueError) as ctx:
+                make_policy(f"dqn:{path}")
+        self.assertIn("retreine", str(ctx.exception))
+        self.assertIn(str(OBS_SIZE - 32), str(ctx.exception))
+
     def test_evaluate_returns_a_tally(self):
         out = evaluate(self.tiny_agent(), "random", 4, format="singles")
         self.assertEqual(out["a"] + out["b"] + out["draws"] + out["unfinished"], 4)

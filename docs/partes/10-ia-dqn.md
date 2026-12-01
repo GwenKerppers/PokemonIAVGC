@@ -18,7 +18,7 @@ A cópia pura da heurística (`collect_demos` + `pretrain`) só vê estados que 
 - `collect_dagger(agent, env, episodes, beta=..., seed=...)`: em cada decisão, com probabilidade `beta` executa a ação da heurística, senão a do agente. Se o agente executou a mesma ação da heurística, a transição completa vai para `agent.demo`; se não, só `(obs, máscara, ação certa)` vai para `agent.labels` (`add_label`). Devolve `win_rate`, `decisions`, `labels` e `agreement` (fração das decisões do agente iguais às da heurística: a métrica a acompanhar).
 - Rótulo **não tem recompensa nem próximo estado válidos** (a ação rotulada não foi a executada), então entra só na perda de margem: `learn_on(..., td_mask=...)` zera o termo TD dessas amostras. O lote do especialista mistura `demo` e `labels` na proporção de tamanho dos buffers, tanto no `pretrain` quanto em `learn`.
 - No script, cada rodada faz `collect_dagger` com `beta = --dagger-beta * 0.5**rodada` e depois `--dagger-steps` passos de `pretrain`. `--dagger-iters` exige `--demo-episodes`. Os rótulos não são salvos no `.npz`.
-- Memória: cada transição de demonstração custa ~3,8 KB (obs 478 floats x2); cada rótulo ~1,9 KB. Ajuste `--demo-capacity` (20.000) e `--label-capacity` (60.000).
+- Memória: cada transição de demonstração custa ~4,1 KB (obs 510 floats x2); cada rótulo ~2,0 KB. Ajuste `--demo-capacity` (20.000) e `--label-capacity` (60.000).
 
 ## Avaliação e checkpoint
 - **Avaliação com intervalo de confiança.** O script imprime `135/300 (45%, IC95% 39%–51%)` (`describe_tally`, intervalo de Wilson). Com `n` partidas o desvio da taxa de vitória é ~`50/sqrt(n)` pontos: **~5 pontos com 100 partidas, ~3 com 300**. Diferenças menores que o intervalo não são resultado. `--eval-n` agora vale 200 por padrão.
@@ -62,7 +62,7 @@ python main.py --p1 dqn:models_saved/dqn.npz --p2 heuristic --format singles --b
 | arranque com 1.200 episódios (buffer de 20.000 transições) + 6.000 passos | 47/60 (78%) | 22/60 (37%) |
 | o mesmo + 1.500 episódios de reforço (ε 0,05) | 44/60 (73%) | 19/60 (32%) |
 
-**DAgger** (singles; arranque de 1.200 episódios + 6.000 passos, depois 8 rodadas de 400 episódios x 3.000 passos, `--demo-capacity 40000`, ~6 min na CPU). Duas amostras independentes de 300 partidas contra a heurística, mesmos modelos:
+**DAgger com a observação antiga (478 floats, antes das flags dos golpes)** (singles; arranque de 1.200 episódios + 6.000 passos, depois 8 rodadas de 400 episódios x 3.000 passos, `--demo-capacity 40000`, ~6 min na CPU). Duas amostras independentes de 300 partidas contra a heurística, mesmos modelos:
 
 | Modelo | avaliação (`EVAL_SEED`) | validação (`VALID_SEED`) |
 |---|---|---|
@@ -79,9 +79,32 @@ Contra a aleatória: 86% (257–258/300) nos dois. Na validação, os 9 checkpoi
 | troca forçada | 306 | 90% |
 | troca voluntária | 20 | 0–12% |
 
-Hipóteses (não testadas ainda): (1) a observação do golpe não traz o que decide os golpes de status da heurística (cura, boost, status, clima/campo) nem se o golpe nocauteia (a heurística soma +0,3 por nocaute, e o dano esperado está truncado em 1,0); (2) a regra do Tera é "tipo do golpe = Tera type do Pokémon", um cruzamento de dois one-hots espalhados no vetor, e só ~3% das decisões; (3) a troca voluntária é rara demais. Mexer na observação muda `OBS_SIZE` e invalida modelos salvos.
+Causas (confirmadas pelo experimento seguinte): (1) a observação do golpe não trazia o que decide os golpes de status da heurística (cura, boost, status, clima/campo) nem se o golpe nocauteia; a heurística soma +0,3 por nocaute (`dano * max_hp >= 0,95 * hp` do alvo), uma comparação entre o dano esperado e o HP do alvo, que ficam em partes distantes do vetor (o dano esperado já é limitado ao HP do alvo, então não há truncamento); (2) a regra do Tera é "tipo do golpe = Tera type do Pokémon", um cruzamento de dois one-hots, e só ~3% das decisões; (3) a troca voluntária é rara demais.
 
-Leitura honesta: o DQN **do zero** ainda não aprende em 1.500 episódios (o jogo tem recompensa esparsa e muito ruído); o **arranque pela heurística** leva o agente a ~75% contra a aleatória e ~35% contra a heurística; o refinamento por reforço de 1.500 episódios **não melhorou de forma mensurável**. Para passar da heurística vão ser necessários muito mais episódios (dezenas de milhares), mais demonstrações, ajuste de hiperparâmetros e, provavelmente, self-play. Tudo isso roda na CPU (cerca de 0,1 s por episódio de singles); se ficar lento, o próximo passo é trocar o backend por TensorFlow na GPU.
+**Observação enriquecida (510 floats, 8 flags novas por golpe: `nocaute_foe0/1`, `cura`, `boost_proprio`, `reduz_alvo`, `status_alvo`, `campo`, `tipo_tera`).** Mesma receita (arranque + 8 rodadas de DAgger, checkpoint), avaliação em 500 partidas e validação em 300:
+
+| | 478 floats (antes) | 510 floats (agora) |
+|---|---|---|
+| perda do arranque (final) | 0,173 | 0,089 |
+| concordância com a heurística, rodada 1 → 8 | 67% → 65% (parada) | 76% → 82% (sobe) |
+| arranque contra a heurística | 135/300 (45%, IC95% 39%–51%) | 242/500 (48%, IC95% 44%–53%) |
+| DAgger, rodada 8, contra a heurística | 154/300 (51%, IC95% 46%–57%) | 247/500 (49%, IC95% 45%–54%) |
+| modelo salvo pelo checkpoint | arranque (validação 46%) | DAgger 2 (validação 156/300, 52%): avaliação 253/500 (51%, IC95% 46%–55%) |
+| contra a aleatória | 86% | 88–89% |
+
+Diagnóstico por tipo de decisão, modelo salvo (150 episódios, 2.996 decisões, concordância total 78%; antes 65%):
+
+| Decisão da heurística | concordância antes | concordância agora |
+|---|---|---|
+| golpe de dano | 70–86% | 80–93% |
+| golpe de status | 19–33% | 34–61% |
+| golpe com Tera (55 decisões) | 0–11% | 18–88% |
+| troca forçada | 90% | 81% |
+| troca voluntária (22 decisões) | 0–12% | 0–29% |
+
+Leitura: as flags resolveram o gargalo de **imitação** (concordância 65% → 82%, perda pela metade, e agora o DAgger faz a concordância subir a cada rodada). Em **vitórias** o resultado é o esperado de uma cópia: ~50% contra a própria heurística (48–51%, todos os intervalos se sobrepõem; os 9 checkpoints ficaram entre 48% e 52% na validação, então "DAgger 2" foi escolhido por uma diferença de ~3 pontos que é ruído). Imitar a heurística não passa de ~50% contra ela; para ir além é preciso reforço ou self-play. Ainda fracos: golpes de status quando o Pokémon tem um só golpe de dano (34%) e troca forçada (81%, abaixo dos 90% de antes; **causa não investigada**: em singles a heurística e a observação usam o mesmo critério, o melhor dano da reserva contra o adversário, então podem ser empates de valor ou o modelo salvo ser o da rodada 2, anterior às últimas). Modelos treinados com a observação de 478 floats não carregam mais (erro "retreine o modelo").
+
+Leitura honesta: o DQN **do zero** ainda não aprende em 1.500 episódios (o jogo tem recompensa esparsa e muito ruído); o **arranque pela heurística** (com a observação enriquecida) leva o agente a ~88% contra a aleatória e ~50% contra a heurística (antes das flags eram ~75% e ~35%, medidas com poucas partidas); o refinamento por reforço de 1.500 episódios **não melhorou de forma mensurável**. Para passar da heurística vão ser necessários muito mais episódios (dezenas de milhares), mais demonstrações, ajuste de hiperparâmetros e, provavelmente, self-play. Tudo isso roda na CPU (cerca de 0,1 s por episódio de singles); se ficar lento, o próximo passo é trocar o backend por TensorFlow na GPU.
 
 ## Verificar
 ```bash
@@ -91,7 +114,8 @@ python scripts/verify.py                  # engine e rl não podem importar Tens
 
 ## Estado e pendências
 - Feito: ambiente, DQN com máscara, demonstrações, `DQNPolicy`, script de treino. Testado em singles e duplas.
-- Feito (DAgger): `collect_dagger`, `LabelBuffer`, `add_label`, `td_mask` e as opções `--dagger-*` do script. Sem ganho mensurável ainda; ver medições.
+- Feito (DAgger): `collect_dagger`, `LabelBuffer`, `add_label`, `td_mask` e as opções `--dagger-*` do script. Com a observação enriquecida a concordância sobe a cada rodada; ver medições.
 - Feito (avaliação): intervalo de confiança nos relatórios, faixas de semente separadas para validação e avaliação, `--checkpoint` com `BestModel`.
-- Próximo passo sugerido: enriquecer a observação dos golpes (flags de nocaute, cura/boost/status, "tipo do golpe = Tera type") e repetir o DAgger; a concordância (65%) e as vitórias contra a heurística (45–51%, IC ±6) são o que comparar, com 300+ partidas.
+- Feito (observação): 8 flags por golpe (`OBS_SIZE` 478 → 510); concordância com a heurística 65% → 82%, vitórias contra ela ~50% (equivalente).
+- Próximo passo sugerido: reforço e self-play partindo do clone (ele já empata com a heurística; só o reforço pode passar de 50%). Usar `--checkpoint` com `--valid-n 300` ou mais, `--eps-start` baixo (0,05–0,1) e `--eval-n` de 500+ para enxergar ganhos de 3–5 pontos.
 - A fazer (a decidir com o dono): self-play (agente contra versões antigas de si mesmo), treino longo em duplas, ajuste de hiperparâmetros, backend TensorFlow/GPU, uma rede por jogador vs. uma por Pokémon (o código antigo usava uma por Pokémon).

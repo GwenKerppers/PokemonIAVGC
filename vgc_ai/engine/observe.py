@@ -8,7 +8,8 @@ alvo: 0 = adversário do slot 0, 1 = adversário do slot 1, 2 = aliado, 3 = sem 
 Struggle usa o slot 0. Em duplas a IA decide um Pokémon por vez (passando `taken_switches`).
 
 Observação (`OBS_SIZE` floats, quase todos em 0..1; estágios em -1..1): campo, o Pokémon que age,
-o aliado, os dois adversários, os 4 golpes de quem age e as reservas. **Informação perfeita:** os
+o aliado, os dois adversários, os 4 golpes de quem age (com o que cada um faz: dano esperado, nocaute,
+cura, boost, status, campo, Tera) e as reservas. **Informação perfeita:** os
 stats dos adversários aparecem; item e ability não.
 """
 from vgc_ai.engine.actions import legal_actions, pp_left
@@ -141,8 +142,32 @@ def _side_names(prefix):
     return [f"{prefix}.{c}" for c in SIDE_CONDS] + [f"{prefix}.{h}" for h, _ in HAZARDS]
 
 
+def _boosts_of(effect):
+    """Dict de estágios de um efeito (`boosts` direto ou `{"boosts": {...}}` do `self_boost`)."""
+    if not effect:
+        return {}
+    return effect.get("boosts", effect) if isinstance(effect.get("boosts", effect), dict) else {}
+
+
+def raises_own_stats(m):
+    """O golpe sobe estágios de quem usa (Swords Dance, Shell Smash, Scale Shot...)."""
+    own = _boosts_of(m.boosts) if m.target == "self" else {}
+    return any(v > 0 for v in own.values()) or any(v > 0 for v in _boosts_of(m.self_boost).values())
+
+
+def lowers_target_stats(m):
+    """O golpe baixa estágios do alvo (Growl, Screech...); golpes de dano com efeito secundário não contam."""
+    return m.category == "Status" and m.target != "self" and any(v < 0 for v in _boosts_of(m.boosts).values())
+
+
+def changes_field(m):
+    """Clima, terreno, condição de lado (barreiras, hazards) ou efeito de campo (Trick Room)."""
+    return bool(m.weather or m.terrain or m.side_condition or m.pseudo_weather)
+
+
 def _move_block(battle, p, slot, foes):
-    """Golpe `slot` de `p`: usável, tipo, poder, categoria, precisão, prioridade, PP e dano esperado."""
+    """Golpe `slot` de `p`: usável, tipo, poder, categoria, precisão, prioridade, PP, dano esperado e nocaute
+    contra cada adversário, e o que o golpe faz (cura, boost, status, campo) e se combina com o Tera."""
     if slot >= len(p.moves):
         return [0.0] * _MOVE_LEN
     m = p.moves[slot]
@@ -153,19 +178,28 @@ def _move_block(battle, p, slot, foes):
     vec += [min(1.0, (m.base_power or 0) / 150)]
     vec += _onehot(m.category, CATEGORIES)
     vec += [acc, max(-1.0, min(1.0, m.priority / 3)), pp_left(p, m) / max(1, m.pp)]
-    for f in foes:
-        vec.append(min(1.0, expected_damage_fraction(battle, p, f, m)) if f is not None and not f.fainted else 0.0)
+    fractions = [expected_damage_fraction(battle, p, f, m) if f is not None and not f.fainted else 0.0 for f in foes]
+    vec += [min(1.0, frac) for frac in fractions]
+    # nocaute: o dano esperado (com precisão) chega a 95% do HP atual do alvo (mesmo critério da heurística)
+    vec += [1.0 if f is not None and not f.fainted and frac * f.max_hp >= f.hp * 0.95 else 0.0
+            for f, frac in zip(foes, fractions)]
+    tera_ready = bool(p.tera_type) and not p.terastallized and not p.side.tera_used
+    vec += [1.0 if m.heal else 0.0, 1.0 if raises_own_stats(m) else 0.0, 1.0 if lowers_target_stats(m) else 0.0,
+            1.0 if m.status else 0.0, 1.0 if changes_field(m) else 0.0,
+            1.0 if tera_ready and m.type == p.tera_type else 0.0]
     return vec
 
 
-_MOVE_LEN = 1 + len(TYPES) + 1 + len(CATEGORIES) + 3 + 2
+_MOVE_LEN = 1 + len(TYPES) + 1 + len(CATEGORIES) + 3 + 2 + 2 + 6
 
 
 def _move_names(slot):
     n = [f"golpe{slot}.usavel"] + [f"golpe{slot}.tipo.{t}" for t in TYPES] + [f"golpe{slot}.poder"]
     n += [f"golpe{slot}.cat.{c}" for c in CATEGORIES] + [f"golpe{slot}.precisao", f"golpe{slot}.prioridade",
                                                           f"golpe{slot}.pp", f"golpe{slot}.dano_foe0",
-                                                          f"golpe{slot}.dano_foe1"]
+                                                          f"golpe{slot}.dano_foe1", f"golpe{slot}.nocaute_foe0",
+                                                          f"golpe{slot}.nocaute_foe1"]
+    n += [f"golpe{slot}.{k}" for k in ("cura", "boost_proprio", "reduz_alvo", "status_alvo", "campo", "tipo_tera")]
     return n
 
 

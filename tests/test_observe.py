@@ -10,7 +10,8 @@ from vgc_ai.engine.actions import legal_actions
 from vgc_ai.engine.battle import Battle
 from vgc_ai.engine.executor import use_move
 from vgc_ai.engine.observe import (ACTION_SIZE, MOVE_ACTIONS, OBS_SIZE, decode_action, encode_action,
-                                   feature_names, legal_mask, observe, reserve_list, target_code)
+                                   changes_field, feature_names, legal_mask, lowers_target_stats, observe, raises_own_stats,
+                                   reserve_list, target_code)
 from vgc_ai.engine.teams import TYPES, TeamGenerator
 from vgc_ai.engine.turn import run_turn
 
@@ -165,6 +166,80 @@ class TestObservationContent(unittest.TestCase):
         self.assertEqual(v["golpe1.cat.Status"], 1.0)
         self.assertEqual(v["golpe1.dano_foe0"], 0.0)
         self.assertEqual(v["golpe2.usavel"], 0.0)                       # slot vazio
+
+    def test_knockout_flag_follows_the_target_hp(self):
+        a = mon("A", moves=[hit("Slam", "Normal", "Physical", 120), hit("Poke", "Normal", "Physical", 10),
+                            status("Growl", target="allAdjacentFoes")], atk=200)
+        weak = mon("Weak", types=("Grass",), hp=100)
+        weak.hp = 20
+        healthy = mon("Healthy", types=("Grass",), hp=400)
+        b = battle([a], [weak], rng=FixedRng(1))
+        v = self.names_at(observe(b, 0, a))
+        self.assertEqual(v["golpe0.nocaute_foe0"], 1.0)                 # dano esperado >= 95% do HP restante
+        self.assertEqual(v["golpe1.nocaute_foe0"], 0.0)                 # golpe fraco: tira só uma parte
+        self.assertEqual(v["golpe2.nocaute_foe0"], 0.0)                 # golpe de status nunca nocauteia
+        self.assertEqual(v["golpe0.nocaute_foe1"], 0.0)                 # slot adversário vazio
+        b2 = battle([a], [healthy], rng=FixedRng(1))
+        self.assertEqual(self.names_at(observe(b2, 0, a))["golpe0.nocaute_foe0"], 0.0)
+        self.assertGreater(self.names_at(observe(b, 0, a))["golpe0.dano_foe0"], 0.0)
+
+    def test_knockout_flag_uses_accuracy_like_the_heuristic(self):
+        a = mon("A", moves=[hit("Slam", "Normal", "Physical", 120, accuracy=50)], atk=200)
+        weak = mon("Weak", types=("Grass",), hp=100)
+        weak.hp = 20
+        b = battle([a], [weak], rng=FixedRng(1))
+        self.assertEqual(self.names_at(observe(b, 0, a))["golpe0.nocaute_foe0"], 0.0)       # 50% de acerto: dano esperado cai
+
+    def test_move_effect_flags(self):
+        moves = [status("Recover", target="self", heal=[1, 2]),
+                 status("Swords Dance", target="self", boosts={"atk": 2}),
+                 status("Growl", target="allAdjacentFoes", boosts={"atk": -1}),
+                 status("Thunder Wave", status="par")]
+        a = mon("A", moves=moves)
+        b = battle([a], [mon("F")], rng=FixedRng(1))
+        v = self.names_at(observe(b, 0, a))
+        flags = ("cura", "boost_proprio", "reduz_alvo", "status_alvo", "campo")
+        expected = {0: "cura", 1: "boost_proprio", 2: "reduz_alvo", 3: "status_alvo"}
+        for slot, only in expected.items():
+            for flag in flags:
+                self.assertEqual(v[f"golpe{slot}.{flag}"], 1.0 if flag == only else 0.0, (slot, flag))
+        fields = [status("Rain Dance", target="all", weather="raindance"), status("Stealth Rock", side_condition="stealthrock"),
+                  status("Trick Room", pseudo_weather="trickroom"), status("Electric Terrain", terrain="electricterrain")]
+        a2 = mon("A2", moves=fields)
+        b2 = battle([a2], [mon("F")], rng=FixedRng(1))
+        v2 = self.names_at(observe(b2, 0, a2))
+        for slot in range(4):
+            self.assertEqual(v2[f"golpe{slot}.campo"], 1.0)
+            self.assertEqual(v2[f"golpe{slot}.cura"], 0.0)
+
+    def test_effect_helpers(self):
+        shell_smash = status("Shell Smash", target="self", boosts={"def": -1, "spd": -1, "atk": 2, "spa": 2, "spe": 2})
+        self.assertTrue(raises_own_stats(shell_smash))
+        self.assertFalse(lowers_target_stats(shell_smash))                   # os -1 são em si mesmo
+        scale_shot = hit("Scale Shot", self_boost={"boosts": {"def": -1, "spe": 1}})
+        self.assertTrue(raises_own_stats(scale_shot))                        # self_boost aninhado
+        self.assertFalse(raises_own_stats(hit("Clanging Scales", self_boost={"boosts": {"def": -1}})))
+        self.assertTrue(lowers_target_stats(status("Screech", target="normal", boosts={"def": -2})))
+        self.assertFalse(lowers_target_stats(hit("Mud-Slap", boosts={"accuracy": -1})))   # golpe de dano: não é o objetivo
+        self.assertFalse(raises_own_stats(hit("Tackle")))
+        self.assertTrue(changes_field(status("Light Screen", side_condition="lightscreen")))
+        self.assertFalse(changes_field(status("Growl")))
+
+    def test_tera_type_flag(self):
+        a = mon("A", moves=[hit("Tackle"), hit("Ember", "Fire", "Special", 40, pp=25)])
+        a.tera_type = "Fire"
+        b = battle([a], [mon("F")], rng=FixedRng(1))
+        v = self.names_at(observe(b, 0, a))
+        self.assertEqual(v["golpe1.tipo_tera"], 1.0)                         # tipo do golpe = Tera type
+        self.assertEqual(v["golpe0.tipo_tera"], 0.0)
+        self.assertEqual(v["golpe2.tipo_tera"], 0.0)                         # slot vazio
+        b.sides[0].tera_used = True                                           # Tera já gasto no time
+        self.assertEqual(self.names_at(observe(b, 0, a))["golpe1.tipo_tera"], 0.0)
+        b.sides[0].tera_used = False
+        a.terastallized = True                                                # este Pokémon já terastalizou
+        self.assertEqual(self.names_at(observe(b, 0, a))["golpe1.tipo_tera"], 0.0)
+        a.terastallized, a.tera_type = False, None
+        self.assertEqual(self.names_at(observe(b, 0, a))["golpe1.tipo_tera"], 0.0)
 
     def test_pp_and_disabled_moves_are_reflected(self):
         a = mon("A", moves=[hit("Tackle", pp=10), hit("Ember", "Fire", "Special", 40, pp=10)])
