@@ -31,7 +31,7 @@ import vgc_ai.engine.abilities  # noqa: E402,F401
 from vgc_ai.engine.observe import ACTION_SIZE, OBS_SIZE  # noqa: E402
 from vgc_ai.rl.dqn import DQNAgent  # noqa: E402
 from vgc_ai.rl.train import (VALID_SEED, BestModel, OpponentPool, collect_dagger, collect_demos,  # noqa: E402
-                             describe_tally, evaluate, make_env, train)
+                             collect_greedy, describe_tally, evaluate, make_env, train)
 
 
 def main(argv=None):
@@ -66,6 +66,13 @@ def main(argv=None):
                     help="fração dos episódios de reforço contra versões antigas do agente (0 = só os --opponent)")
     ap.add_argument("--snapshot-every", type=int, default=500, help="episódios entre cópias congeladas do agente")
     ap.add_argument("--max-snapshots", type=int, default=8, help="versões antigas guardadas (as mais recentes)")
+    ap.add_argument("--warmup-episodes", type=int, default=0,
+                    help="episódios gulosos do clone para o aquecimento do crítico (precisa de --warmup-steps)")
+    ap.add_argument("--warmup-steps", type=int, default=0,
+                    help="passos de aquecimento do crítico (avalia a política do clone sem mudá-la) antes do reforço")
+    ap.add_argument("--expert-decay", type=int, default=0,
+                    help="episódios de reforço em que o peso do especialista (demonstrações e margem) cai até --expert-floor (0 = fixo)")
+    ap.add_argument("--expert-floor", type=float, default=0.0, help="peso mínimo do especialista ao fim do --expert-decay (0 a 1)")
     ap.add_argument("--eval-n", type=int, default=200, help="partidas de avaliação final por adversário (0 = pula)")
     ap.add_argument("--checkpoint", action="store_true",
                     help="valida durante o treino e salva o melhor modelo (não o último)")
@@ -75,6 +82,12 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.n_step < 1 or not 0.0 <= args.self_play <= 1.0 or args.snapshot_every < 1 or args.max_snapshots < 1:
         ap.error("--n-step e --snapshot-every precisam ser >= 1, --self-play entre 0 e 1 e --max-snapshots >= 1")
+    if args.warmup_steps < 0 or args.warmup_episodes < 0 or args.expert_decay < 0 or not 0.0 <= args.expert_floor <= 1.0:
+        ap.error("--warmup-* e --expert-decay precisam ser >= 0 e --expert-floor entre 0 e 1")
+    if args.warmup_steps and not args.warmup_episodes:
+        ap.error("--warmup-steps precisa de --warmup-episodes (as transições gulosas do clone)")
+    if args.warmup_steps and not (args.init or args.demo_episodes):
+        ap.error("o aquecimento precisa de um agente que já saiba jogar: use --init ou --demo-episodes")
     if args.checkpoint and (args.valid_n < 1 or args.checkpoint_every < 1):
         ap.error("--valid-n e --checkpoint-every precisam ser >= 1")
     if args.dagger_iters and not args.demo_episodes:
@@ -140,6 +153,7 @@ def main(argv=None):
         report("após o DAgger")
     extra = f", n-step {args.n_step}" if args.n_step > 1 else ""
     extra += f", {args.self_play:.0%} contra versões antigas do agente" if pool is not None else ""
+    extra += f", especialista cai até {args.expert_floor:.0%} em {args.expert_decay} episódios" if args.expert_decay else ""
     print(f"Treinando {args.episodes} episódios ({args.format}) contra {args.opponent}{extra}...")
 
     def log(row):
@@ -147,10 +161,21 @@ def main(argv=None):
         print(f"  ep {row['episode']:>6}  vitórias {row['win_rate']:.0%}  retorno {row['avg_return']:+.2f}  "
               f"ε {row['epsilon']:.2f}  perda {loss}  ({time.time() - t0:.0f}s)")
 
+    if args.warmup_steps:
+        clone = agent.snapshot()                       # a política a avaliar: não muda durante o aquecimento
+        info = collect_greedy(agent, env, args.warmup_episodes, seed=args.seed * 1_000_003 + 800_000, n_step=args.n_step)
+        losses = agent.warmup(args.warmup_steps, clone)
+        print(f"Aquecimento do crítico: {info['transitions']} transições de {args.warmup_episodes} episódios gulosos "
+              f"({info['win_rate']:.0%} de vitórias), {args.warmup_steps} passos, perda {losses[0]:.3f} -> "
+              f"{sum(losses[-100:]) / len(losses[-100:]):.3f} ({time.time() - t0:.0f}s)")
+        report("após o aquecimento")
+        validate("aquecimento")
     if pool is not None and (start is not None or args.demo_episodes):      # o agente já sabe jogar: vira o 1º adversário
         pool.add_snapshot(agent)
 
     def on_episode(n):
+        if args.expert_decay:
+            agent.set_expert_scale(max(args.expert_floor, 1.0 - n / args.expert_decay))
         if pool is not None and n % args.snapshot_every == 0:
             pool.add_snapshot(agent)
             print(f"  cópia do agente no episódio {n} (versões antigas: {len(pool.snapshots)})")
@@ -158,7 +183,7 @@ def main(argv=None):
             validate(f"reforço {n}")
 
     train(agent, env, args.episodes, seed=args.seed * 1_000_003, train_every=args.train_every, log_every=args.log_every,
-          on_log=log, on_episode=on_episode if (args.checkpoint or pool is not None) else None, n_step=args.n_step)
+          on_log=log, on_episode=on_episode if (args.checkpoint or pool is not None or args.expert_decay) else None, n_step=args.n_step)
     final_label = "último modelo"
     if args.checkpoint and best.weights is not None:
         if best.label != last_validated[0]:

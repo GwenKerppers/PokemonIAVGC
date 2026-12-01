@@ -22,6 +22,10 @@ class FrozenAgent:
         q = self.net.forward(np.asarray(obs, dtype=np.float32)[None, :])[0]
         return int(legal[np.argmax(q[legal])])
 
+    def greedy_actions(self, obs, mask):
+        """Ação gulosa de cada linha de um lote (estados sem ações legais devolvem 0)."""
+        return np.where(mask, self.net.forward(obs), -np.inf).argmax(axis=1)
+
 
 class DQNAgent:
     def __init__(self, obs_size, action_size, *, hidden=(256, 128), lr=5e-4, gamma=0.99, batch_size=64,
@@ -48,6 +52,7 @@ class DQNAgent:
         self.demo = ReplayBuffer(demo_capacity, obs_size, action_size)     # demonstrações (heurística)
         self.labels = LabelBuffer(label_capacity, obs_size, action_size)   # rótulos do DAgger (só obs/máscara/ação)
         self.demo_ratio, self.margin, self.margin_weight = demo_ratio, margin, margin_weight
+        self.expert_scale = 1.0        # 1 = peso cheio do especialista; cai para 0 no reforço (veja `set_expert_scale`)
         self.act_steps = 0          # decisões tomadas (conta para a exploração)
         self.learn_steps = 0
 
@@ -92,10 +97,19 @@ class DQNAgent:
     def ready(self):
         return len(self.buffer) + self.n_expert() >= max(self.min_buffer, self.batch_size)
 
-    def targets(self, reward, next_obs, next_mask, done):
-        """Alvo de Bellman (Double DQN): ação escolhida pela rede online, valor da rede alvo."""
+    def set_expert_scale(self, scale):
+        """Peso do especialista (0 a 1): multiplica a fração de demonstrações no lote e o peso da margem.
+        Reduzi-lo aos poucos tira o apoio da heurística conforme o reforço assume."""
+        self.expert_scale = float(min(1.0, max(0.0, scale)))
+
+    def targets(self, reward, next_obs, next_mask, done, policy=None):
+        """Alvo de Bellman. Padrão (Double DQN): ação escolhida pela rede online, valor da rede alvo.
+        Com `policy` (um `FrozenAgent`) é avaliação de política: a ação seguinte é a da `policy`."""
         q_target = self.target.forward(next_obs)
-        if self.double:
+        if policy is not None:
+            best = policy.greedy_actions(next_obs, next_mask)
+            value = q_target[np.arange(len(best)), best]
+        elif self.double:
             q_online = np.where(next_mask, self.online.forward(next_obs), -np.inf)
             best = q_online.argmax(axis=1)
             value = q_target[np.arange(len(best)), best]
@@ -127,7 +141,7 @@ class DQNAgent:
         Devolve (colunas, é_especialista) ou, com `with_td=True`, (colunas, é_especialista, máscara TD)."""
         has_expert = self.n_expert() > 0
         if n_demo is None:
-            n_demo = int(self.batch_size * self.demo_ratio) if has_expert else 0
+            n_demo = int(self.batch_size * self.demo_ratio * self.expert_scale) if has_expert else 0
         n_demo = min(n_demo, self.batch_size) if has_expert else 0
         n_agent = self.batch_size - n_demo if len(self.buffer) else 0
         if n_agent == 0:
@@ -157,8 +171,23 @@ class DQNAgent:
             losses.append(self.learn_on(*cols, is_demo=is_demo, td_mask=td))
         return losses
 
-    def learn_on(self, obs, mask, act, rew, next_obs, next_mask, done, is_demo=None, td_mask=None):
-        target = self.targets(rew, next_obs, next_mask, done)
+    def warmup(self, steps, policy):
+        """Aquece o crítico: treina Q para **avaliar** a política `policy` (o clone), sem mudá-la.
+
+        Usa só `self.buffer`, que deve conter transições de episódios jogados de forma gulosa pela
+        própria `policy` (`collect_greedy`): o alvo é `R + g^n * Q_alvo(s', policy(s'))` e a margem
+        mantém a ação tomada (a da `policy`) acima das outras, então a ordem das ações não muda; só a
+        escala dos valores Q passa a refletir retornos. Devolve a perda de cada passo."""
+        if len(self.buffer) < self.batch_size:
+            raise ValueError("buffer sem transições suficientes para o aquecimento")
+        losses = []
+        for _ in range(steps):
+            cols = self.buffer.sample(self.batch_size, self.rng)
+            losses.append(self.learn_on(*cols, is_demo=np.ones(self.batch_size, dtype=bool), policy=policy))
+        return losses
+
+    def learn_on(self, obs, mask, act, rew, next_obs, next_mask, done, is_demo=None, td_mask=None, policy=None):
+        target = self.targets(rew, next_obs, next_mask, done, policy=policy)
         q, cache = self.online.forward(obs, keep=True)
         n = len(act)
         rows = np.arange(n)
@@ -167,15 +196,16 @@ class DQNAgent:
         loss = float((weight * np.where(np.abs(td) <= 1.0, 0.5 * td ** 2, np.abs(td) - 0.5)).mean())   # Huber
         dq = np.zeros_like(q)
         dq[rows, act] = weight * np.clip(td, -1.0, 1.0) / n
-        if is_demo is not None and is_demo.any() and self.margin_weight:
+        margin_weight = self.margin_weight * self.expert_scale
+        if is_demo is not None and is_demo.any() and margin_weight:
             d = np.flatnonzero(is_demo)
             aug = np.where(mask[d], q[d] + self.margin, -np.inf)       # margem grande: Q(a) + l(a_E, a)
             aug[np.arange(len(d)), act[d]] -= self.margin               # a ação do especialista não leva margem
             worst = aug.argmax(axis=1)
             gap = aug[np.arange(len(d)), worst] - q[d, act[d]]
-            loss += self.margin_weight * float(gap.mean())
+            loss += margin_weight * float(gap.mean())
             wrong = worst != act[d]
-            scale = self.margin_weight / n
+            scale = margin_weight / n
             np.add.at(dq, (d[wrong], worst[wrong]), scale)
             np.add.at(dq, (d[wrong], act[d][wrong]), -scale)
         self.opt.step(self.online.backward(cache, dq))

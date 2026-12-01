@@ -15,8 +15,8 @@ from vgc_ai.rl.dqn import DQNAgent, FrozenAgent
 from vgc_ai.rl.env import BattleEnv
 from vgc_ai.rl.nn import MLP, Adam
 from vgc_ai.rl.replay import LabelBuffer, NStepAccumulator, ReplayBuffer
-from vgc_ai.rl.train import (EVAL_SEED, VALID_SEED, BestModel, OpponentPool, collect_dagger, collect_demos, describe_tally,
-                             evaluate, make_env, train, wilson_interval)
+from vgc_ai.rl.train import (EVAL_SEED, VALID_SEED, BestModel, OpponentPool, collect_dagger, collect_demos, collect_greedy,
+                             describe_tally, evaluate, make_env, train, wilson_interval)
 
 
 def play_random(env, seed, rng):
@@ -218,6 +218,85 @@ class TestNStep(unittest.TestCase):
         three = agent.targets(np.array([3.0]), obs, mask, np.array([0.75]))          # R + g^3 * V
         self.assertAlmostEqual(float(three[0]), 3.0 + 0.25 * float(one[0]), places=5)
         self.assertAlmostEqual(float(agent.targets(np.array([3.0]), obs, mask, np.array([1.0]))[0]), 3.0)
+
+
+class TestCriticWarmup(unittest.TestCase):
+    def agent(self, **kw):
+        return DQNAgent(4, 5, hidden=(16,), batch_size=8, min_buffer=8, lr=5e-3, gamma=0.5, seed=0, **kw)
+
+    def test_greedy_actions_match_single_act_and_respect_the_mask(self):
+        frozen = DQNAgent(4, 5, hidden=(8,), seed=3).snapshot()
+        rng = np.random.default_rng(0)
+        obs = rng.standard_normal((12, 4)).astype(np.float32)
+        mask = rng.random((12, 5)) < 0.6
+        mask[:, 0] = True
+        batch = frozen.greedy_actions(obs, mask)
+        for i in range(12):
+            self.assertEqual(int(batch[i]), frozen.act(obs[i], mask[i], greedy=True))
+            self.assertTrue(mask[i, batch[i]])
+
+    def test_policy_evaluation_target_follows_the_given_policy(self):
+        agent = self.agent()
+        other = DQNAgent(4, 5, hidden=(16,), seed=9).snapshot()                  # política diferente da online
+        rng = np.random.default_rng(1)
+        next_obs = rng.standard_normal((6, 4)).astype(np.float32)
+        next_mask = np.ones((6, 5), dtype=bool)
+        rew, done = np.full(6, 2.0, dtype=np.float32), np.zeros(6, dtype=np.float32)
+        got = agent.targets(rew, next_obs, next_mask, done, policy=other)
+        a = other.greedy_actions(next_obs, next_mask)
+        want = rew + 0.5 * agent.target.forward(next_obs)[np.arange(6), a]
+        self.assertTrue(np.allclose(got, want, atol=1e-5))
+        terminal = agent.targets(rew, next_obs, next_mask, np.ones(6, dtype=np.float32), policy=other)
+        self.assertTrue(np.allclose(terminal, rew))                               # fim de jogo: sem valor futuro
+
+    def test_warmup_calibrates_values_without_changing_the_policy(self):
+        agent = self.agent()
+        frozen = agent.snapshot()
+        rng = np.random.default_rng(2)
+        obs = rng.standard_normal((24, 4)).astype(np.float32)
+        mask = np.ones((24, 5), dtype=bool)
+        greedy = frozen.greedy_actions(obs, mask)
+        for i in range(24):                                                       # jogadas gulosas do clone, recompensa 1, fim
+            agent.remember(obs[i], mask[i], int(greedy[i]), 1.0, obs[i], mask[i], True)
+        losses = agent.warmup(500, frozen)
+        self.assertLess(sum(losses[-20:]) / 20, sum(losses[:20]) / 20)
+        q = agent.online.forward(obs)
+        self.assertTrue((q.argmax(axis=1) == greedy).all())                       # a política (argmax) não mudou
+        self.assertLess(float(np.abs(q[np.arange(24), greedy] - 1.0).max()), 0.25)    # e Q(s, a) ~ retorno (1.0)
+
+    def test_warmup_needs_data(self):
+        agent = self.agent()
+        with self.assertRaises(ValueError):
+            agent.warmup(5, agent.snapshot())
+
+    def test_expert_scale_shrinks_demos_and_margin(self):
+        agent = DQNAgent(4, 5, hidden=(8,), batch_size=8, min_buffer=8, demo_ratio=0.5, margin_weight=1.0, seed=0)
+        for _ in range(20):
+            agent.remember(np.ones(4), [1] * 5, 1, 0.0, np.ones(4), [1] * 5, False)
+            agent.add_demo(np.ones(4), [1] * 5, 2, 0.0, np.ones(4), [1] * 5, False)
+        self.assertEqual(int(agent._sample()[1].sum()), 4)                          # 8 * 0,5 * 1,0
+        agent.set_expert_scale(0.5)
+        self.assertEqual(int(agent._sample()[1].sum()), 2)
+        agent.set_expert_scale(0.0)
+        self.assertEqual(int(agent._sample()[1].sum()), 0)                          # só reforço
+        agent.set_expert_scale(7)
+        self.assertEqual(agent.expert_scale, 1.0)                                   # limitado a 0..1
+        agent.set_expert_scale(-1)
+        self.assertEqual(agent.expert_scale, 0.0)
+
+    def test_scale_zero_turns_the_margin_off(self):
+        a = DQNAgent(4, 5, hidden=(8,), seed=0, margin_weight=1.0)
+        b = DQNAgent(4, 5, hidden=(8,), seed=0, margin_weight=0.0)
+        rng = np.random.default_rng(4)
+        obs = rng.standard_normal((8, 4)).astype(np.float32)
+        mask = np.ones((8, 5), dtype=bool)
+        args = (obs, mask, np.arange(8) % 5, np.ones(8, dtype=np.float32), obs, mask, np.ones(8, dtype=np.float32))
+        is_demo = np.ones(8, dtype=bool)
+        with_margin = a.learn_on(*args, is_demo=is_demo)
+        a2 = DQNAgent(4, 5, hidden=(8,), seed=0, margin_weight=1.0)
+        a2.set_expert_scale(0.0)
+        self.assertAlmostEqual(a2.learn_on(*args, is_demo=is_demo), b.learn_on(*args, is_demo=is_demo), places=6)
+        self.assertGreater(with_margin, b.learn_on(*args, is_demo=is_demo) - 1e-9)
 
 
 class TestAgent(unittest.TestCase):
@@ -599,6 +678,15 @@ class TestTraining(unittest.TestCase):
                 steps += 1
             self.assertTrue(done)
 
+    def test_collect_greedy_stores_on_policy_transitions_without_exploring(self):
+        for n in (1, 3):
+            agent, env = self.tiny_agent(), BattleEnv(format="singles", opponent="random")
+            info = collect_greedy(agent, env, 3, n_step=n, seed=11)
+            self.assertEqual(len(agent.buffer), info["transitions"], n)
+            self.assertGreater(info["transitions"], 6)
+            self.assertEqual(agent.act_steps, 0)                                    # nenhuma ação exploratória
+            self.assertTrue(0.0 <= info["win_rate"] <= 1.0)
+
     def test_on_episode_callback(self):
         agent, env, seen = self.tiny_agent(), BattleEnv(format="singles", opponent="random"), []
         train(agent, env, 4, on_episode=seen.append)
@@ -730,6 +818,39 @@ class TestTraining(unittest.TestCase):
         self.assertIn("cópia do agente no episódio 4", text)
         self.assertEqual(agent.cfg["hidden"], first.cfg["hidden"])               # a arquitetura vem do modelo inicial
         self.assertGreater(len(agent.buffer), 0)
+
+    def test_script_warmup_and_expert_decay(self):
+        import io
+        from contextlib import redirect_stdout
+        from scripts import train_dqn
+        with tempfile.TemporaryDirectory() as tmp:
+            clone, out = Path(tmp) / "clone.npz", Path(tmp) / "rl.npz"
+            with redirect_stdout(io.StringIO()):
+                train_dqn.main(["--episodes", "0", "--demo-episodes", "3", "--pretrain-steps", "20", "--hidden", "16",
+                                "--eval-n", "0", "--out", str(clone)])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                agent = train_dqn.main(["--init", str(clone), "--demo-episodes", "2", "--pretrain-steps", "0",
+                                        "--warmup-episodes", "3", "--warmup-steps", "12", "--expert-decay", "4",
+                                        "--expert-floor", "0.1", "--episodes", "4", "--eps-start", "0.1",
+                                        "--checkpoint", "--checkpoint-every", "2", "--valid-n", "2", "--eval-n", "2",
+                                        "--out", str(out)])
+        text = buf.getvalue()
+        self.assertIn("Aquecimento do crítico", text)
+        self.assertIn("validação [aquecimento]", text)
+        self.assertIn("após o aquecimento", text)
+        self.assertIn("especialista cai até 10% em 4 episódios", text)
+        self.assertAlmostEqual(agent.expert_scale, 0.1)                              # 1 - 4/4 = 0, limitado ao piso
+
+    def test_script_validates_warmup_options(self):
+        import io
+        from contextlib import redirect_stderr
+        from scripts import train_dqn
+        for bad in (["--warmup-steps", "5", "--demo-episodes", "2"],                  # sem --warmup-episodes
+                    ["--warmup-steps", "5", "--warmup-episodes", "2"],                # sem agente treinado
+                    ["--expert-floor", "1.5"], ["--expert-decay", "-1"]):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                train_dqn.main(bad)
 
     def test_script_init_rejects_a_model_with_another_observation(self):
         import io

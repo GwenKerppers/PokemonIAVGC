@@ -145,6 +145,28 @@ def collect_dagger(agent, env, episodes, *, beta=0.0, seed=700_000):
             "agreement": (agreed / agent_decisions) if agent_decisions else None}
 
 
+def collect_greedy(agent, env, episodes, *, seed=800_000, n_step=1):
+    """O agente joga `episodes` episódios de forma gulosa (sem exploração) e as transições vão para o
+    buffer normal: dados da própria política, usados no aquecimento do crítico (`agent.warmup`).
+    Devolve `win_rate` e o número de `transitions`."""
+    wins = transitions = 0
+    for ep in range(episodes):
+        obs, mask = env.reset(seed=seed + ep)
+        done = False
+        acc = NStepAccumulator(n_step, agent.gamma) if n_step > 1 else None
+        while not done:
+            action = agent.act(obs, mask, greedy=True)
+            next_obs, next_mask, reward, done, info = env.step(action)
+            batch = [(obs, mask, action, reward, next_obs, next_mask, done)] if acc is None else \
+                acc.push(obs, mask, action, reward, next_obs, next_mask, done)
+            for transition in batch:
+                agent.remember(*transition)
+                transitions += 1
+            obs, mask = next_obs, next_mask
+        wins += env.winner == 0
+    return {"win_rate": wins / max(1, episodes), "transitions": transitions}
+
+
 def evaluate(agent, opponent, n, *, format="singles", seed=EVAL_SEED):
     """Joga `n` partidas completas (lados alternados) do agente guloso contra `opponent`.
     Mesmo agente + mesma semente = mesmas partidas (a avaliação é determinística)."""
