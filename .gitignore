@@ -9,3 +9,5 @@ firebase-credentials.json
 models_saved/*
 !models_saved/.gitkeep
 CLAUDE.md
+# Cópia do Showdown usada para gerar o catálogo do Champions
+.cache/

@@ -101,6 +101,30 @@ def check_catalog():
     return None, None
 
 
+def check_champions_catalog():
+    """Catálogo do Pokémon Champions (gerado do mod `champions` do Showdown): presente e coerente."""
+    print("3b. Catálogo do Pokémon Champions")
+    try:
+        from vgc_ai.engine import catalog
+        with catalog.using_ruleset("champions"):
+            meta = catalog.load_meta()
+            reg = catalog.load_regulation()
+            moves = catalog.load_moves()
+            dex = catalog.load_json("pokedex")
+            missing = [s for s in reg["species"] + reg["megas"] if s not in dex]
+        if missing:
+            fail(f"{len(missing)} espécies legais ({reg['id']}) fora do pokédex do Champions, ex.: {missing[:3]}")
+            return
+        ok(f"regulação {reg['id']}: {len(reg['species'])} espécies e {len(reg['megas'])} Megas legais, {len(moves)} golpes "
+           f"(Showdown {meta['showdown_commit'][:10]}, {meta['showdown_commit_date']})")
+    except ValueError as e:
+        fail(str(e))
+    except FileNotFoundError as e:
+        warn(f"{e} (catálogo do Champions ausente)")
+    except Exception as e:  # noqa: BLE001
+        fail(f"erro ao ler o catálogo do Champions: {type(e).__name__}: {e}")
+
+
 def check_reports():
     print("4. Relatórios de cobertura")
     before = {}
@@ -183,6 +207,7 @@ def main():
     check_tests()
     check_engine_isolation()
     moves, abilities = check_catalog()
+    check_champions_catalog()
     check_reports()
     check_registries(moves, abilities)
     if moves is not None:

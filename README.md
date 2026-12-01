@@ -13,6 +13,7 @@ PokemonIAVGC/
 ├── scripts/
 │   ├── verify.py               # verificação geral: testes, isolamento do motor, catálogo, cobertura, fuzz
 │   ├── train_dqn.py            # treina e avalia o agente DQN (demonstrações, DAgger, reforço, self-play)
+│   ├── build_champions_catalog.py  # gera data/catalog/champions/ a partir do Pokémon Showdown (veja docs/partes/11-champions.md)
 │   ├── fuzz_battles.py         # N batalhas aleatórias; lista exceções do motor
 │   ├── coverage_report.py, moves_report.py, items_report.py   # geram os relatórios em docs/
 │   ├── seed_pokemon_types.py   # popula o Firestore com os tipos dos Pokémon
@@ -49,7 +50,7 @@ PokemonIAVGC/
         ├── battle.py           # estado, eventos e primitivas
         ├── abilities/          # abilities por tema
         ├── items/              # itens por tema (Choice, berries, Life Orb...)
-        ├── catalog.py          # leitura de data/catalog/*.json
+        ├── catalog.py          # leitura do catálogo (ruleset gen9 ou champions)
         ├── stats.py            # fórmula dos stats e naturezas (compute_stats)
         ├── teams.py            # gerador de times aleatórios pelo catálogo
         ├── actions.py          # ações legais por Pokémon (golpes/alvos/trocas/Tera)
@@ -80,6 +81,7 @@ PokemonIAVGC/
 4. Baixe o catálogo de golpes/abilities (uma vez, precisa de internet) e confira a cobertura:
    ```bash
    python scripts/build_catalog.py
+   python scripts/build_champions_catalog.py     # catálogo do Pokémon Champions (precisa de node 22+; opcional, já vem no repositório)
    python scripts/coverage_report.py
    python -m unittest discover -s tests -t .
    python scripts/verify.py          # roda tudo de uma vez

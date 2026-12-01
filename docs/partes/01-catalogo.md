@@ -24,7 +24,13 @@ python -m unittest tests.test_catalog
 ```
 Esperado hoje: 685 golpes, 310 abilities e 1518 entradas no pokédex (abilities e itens lidos de `.js`); 228 itens atuais sem Poké Bolas.
 
+## Rulesets
+`catalog.py` lê o catálogo do **ruleset ativo**: `gen9` (padrão, `data/catalog/*.json`, o que este doc descreve) ou `champions`
+(`data/catalog/champions/`, gerado do Pokémon Showdown; ver `docs/partes/11-champions.md`). Troque com `catalog.set_ruleset(...)`,
+`with catalog.using_ruleset(...)` ou `VGC_RULESET`. Todos os módulos leem o catálogo por `catalog.load_*`, então a troca vale para o motor inteiro.
+
 ## Estado e pendências
 - Catálogo completo para golpes, espécies, learnsets e abilities.
 - Falta: itens (`items.json`) quando a fase 3 começar.
+- Catálogo do Pokémon Champions: feito (parte 11).
 - Não confundir com `vgc_ai/data/` (Firebase/PokéAPI), que é do **código antigo** (parte 6).

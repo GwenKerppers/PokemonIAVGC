@@ -1,23 +1,80 @@
-"""Leitura do catálogo local (baixado por scripts/build_catalog.py)."""
+"""Leitura do catálogo local.
+
+Há um catálogo por **ruleset**:
+- `gen9` (padrão): Gen 9 do jogo principal, em `data/catalog/*.json` (baixado por scripts/build_catalog.py);
+- `champions`: Pokémon Champions, em `data/catalog/champions/` (gerado do mod `champions` do Pokémon
+  Showdown por scripts/build_champions_catalog.py), com a lista de Pokémon legais por regulação.
+
+O ruleset ativo vale para todo o processo: `set_ruleset(...)`, `using_ruleset(...)` (temporário) ou a
+variável de ambiente `VGC_RULESET`. Os módulos do motor só leem o catálogo por aqui.
+"""
 import json
+import os
+from contextlib import contextmanager
 
 from vgc_ai.config import PROJECT_ROOT
 from vgc_ai.engine.move import Move
 from vgc_ai.engine.registry import to_id
 
 CATALOG_DIR = PROJECT_ROOT / "data" / "catalog"
+DEFAULT_RULESET = "gen9"
+_ruleset = os.environ.get("VGC_RULESET", DEFAULT_RULESET)
 
 # Entradas que não existem na Gen 9 de verdade (Pokémon fictícios, removidas, Z/Max...)
 EXCLUDED_NONSTANDARD = {"CAP", "Past", "Unobtainable", "LGPE", "Gigantamax", "Future", "Custom"}
 
 
-def load_json(name):
-    path = CATALOG_DIR / f"{name}.json"
+def catalog_dir(ruleset=None):
+    """Pasta do catálogo de um ruleset (o ativo, se `ruleset` for None)."""
+    ruleset = ruleset or _ruleset
+    return CATALOG_DIR if ruleset == DEFAULT_RULESET else CATALOG_DIR / ruleset
+
+
+def get_ruleset():
+    return _ruleset
+
+
+def set_ruleset(name):
+    """Troca o ruleset ativo e devolve o anterior. `ValueError` se não houver catálogo para ele."""
+    global _ruleset
+    if name != DEFAULT_RULESET and not (CATALOG_DIR / name).is_dir():
+        raise ValueError(f"ruleset desconhecido: {name!r} (sem pasta {CATALOG_DIR / name})")
+    previous, _ruleset = _ruleset, name
+    return previous
+
+
+@contextmanager
+def using_ruleset(name):
+    """Ativa `name` dentro do bloco e restaura o ruleset anterior ao sair."""
+    previous = set_ruleset(name)
+    try:
+        yield
+    finally:
+        set_ruleset(previous)
+
+
+def load_json(name, ruleset=None):
+    path = catalog_dir(ruleset) / f"{name}.json"
     if not path.exists():
-        raise FileNotFoundError(
-            f"{path} não existe. Rode: python scripts/build_catalog.py")
+        script = "build_catalog.py" if (ruleset or _ruleset) == DEFAULT_RULESET else "build_champions_catalog.py"
+        raise FileNotFoundError(f"{path} não existe. Rode: python scripts/{script}")
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_meta(ruleset=None):
+    """`meta.json` do catálogo do Champions: commit do Showdown usado, contagens e mecânicas."""
+    return load_json("meta", ruleset)
+
+
+def load_regulation(regulation=None, ruleset="champions"):
+    """Regulação do Champions: formato, regras (duplas, nível, 4 de 6, Tera ligado?) e `species`/`megas` legais.
+    Sem `regulation`, a padrão do catálogo (a mais recente)."""
+    legal = load_json("legal", ruleset)
+    regulation = regulation or legal["default"]
+    if regulation not in legal["regulations"]:
+        raise ValueError(f"regulação desconhecida: {regulation!r} (há {sorted(legal['regulations'])})")
+    return {"id": regulation, **legal["regulations"][regulation]}
 
 
 def _js_literal_to_json(text):

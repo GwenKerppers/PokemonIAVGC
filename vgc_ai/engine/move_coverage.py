@@ -19,7 +19,7 @@ SUPPORTED_KEYS = {
 DESCRIPTIVE_KEYS = {
     "num", "id", "fullname", "desc", "shortDesc", "contestType", "isNonstandard", "gen",
     "realMove", "isZ", "isMax", "zMove", "maxMove", "noSketch", "noMetronome", "viable",
-    "noPPBoosts", "baseMove", "exists", "effectType", "kind", "inherit", "isViable",
+    "noPPBoosts", "maxpp", "baseMove", "exists", "effectType", "kind", "inherit", "isViable",
 }
 
 # condições resolvidas pelo próprio núcleo (sem objeto em CONDITIONS)
