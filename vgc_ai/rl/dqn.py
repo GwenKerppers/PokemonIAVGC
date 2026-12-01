@@ -168,6 +168,17 @@ class DQNAgent:
             self.target.copy_from(self.online)
         return loss
 
+    # ------------------------------------------------------------------- pesos
+    def get_weights(self):
+        """Cópia dos pesos da rede online (para guardar um checkpoint em memória)."""
+        return [p.copy() for p in self.online.params()]
+
+    def set_weights(self, weights):
+        """Restaura pesos de `get_weights` (rede online e rede alvo)."""
+        for p, w in zip(self.online.params(), weights):
+            p[...] = w
+        self.target.copy_from(self.online)
+
     # --------------------------------------------------------------- persistência
     def save(self, path):
         arrays = {f"p{i}": p for i, p in enumerate(self.online.params())}

@@ -15,7 +15,8 @@ from vgc_ai.rl.dqn import DQNAgent
 from vgc_ai.rl.env import BattleEnv
 from vgc_ai.rl.nn import MLP, Adam
 from vgc_ai.rl.replay import LabelBuffer, ReplayBuffer
-from vgc_ai.rl.train import collect_dagger, collect_demos, evaluate, make_env, train
+from vgc_ai.rl.train import (EVAL_SEED, VALID_SEED, BestModel, collect_dagger, collect_demos, describe_tally,
+                             evaluate, make_env, train, wilson_interval)
 
 
 def play_random(env, seed, rng):
@@ -106,6 +107,69 @@ class TestLabelBuffer(unittest.TestCase):
         obs, mask, act = buf.sample(20, np.random.default_rng(0))
         self.assertEqual((obs.shape, mask.shape, act.shape), ((20, 4), (20, 5), (20,)))
         self.assertTrue(set(obs[:, 0].tolist()) <= {2.0, 3.0, 4.0})
+
+
+class TestEvaluationHelpers(unittest.TestCase):
+    def test_wilson_interval_known_values(self):
+        rate, lo, hi = wilson_interval(50, 100)
+        self.assertAlmostEqual(rate, 0.5)
+        self.assertAlmostEqual(lo, 0.404, places=2)
+        self.assertAlmostEqual(hi, 0.596, places=2)
+
+    def test_wilson_interval_edges_and_width(self):
+        rate, lo, hi = wilson_interval(0, 10)
+        self.assertEqual((rate, lo), (0.0, 0.0))
+        self.assertAlmostEqual(hi, 0.278, places=2)
+        self.assertEqual(wilson_interval(10, 10)[2], 1.0)
+        self.assertEqual(wilson_interval(0, 0), (0.0, 0.0, 1.0))
+        narrow = wilson_interval(200, 400)
+        wide = wilson_interval(50, 100)
+        self.assertLess(narrow[2] - narrow[1], wide[2] - wide[1])      # mais partidas, intervalo menor
+
+    def test_describe_tally(self):
+        text = describe_tally({"a": 44, "b": 56, "draws": 0, "unfinished": 0, "matches": 100})
+        self.assertTrue(text.startswith("44/100 (44%, IC95% 35%–54%)"), text)
+        self.assertNotIn("[", text)
+        extra = describe_tally({"a": 1, "b": 1, "draws": 1, "unfinished": 1, "matches": 4})
+        self.assertIn("1 empates", extra)
+        self.assertIn("1 sem fim", extra)
+
+    def test_seed_ranges_stay_away_from_training_seeds(self):
+        self.assertNotEqual(EVAL_SEED, VALID_SEED)
+        for seed in (EVAL_SEED, VALID_SEED):
+            self.assertGreater(seed, 100_000_000)       # longe de episódios (0..), demos e DAgger (<= ~700.000 + n)
+
+    def test_best_model_keeps_the_best_and_restores_it(self):
+        agent = DQNAgent(4, 5, hidden=(8,), seed=0)
+        best = BestModel()
+        with self.assertRaises(ValueError):
+            best.restore(agent)
+        first = agent.get_weights()
+        self.assertTrue(best.consider(agent, 0.40, "a"))
+        for w in agent.online.params():
+            w += 1.0
+        self.assertFalse(best.consider(agent, 0.40, "b"))              # empate: fica o mais antigo
+        self.assertFalse(best.consider(agent, 0.30, "c"))
+        self.assertEqual((best.score, best.label), (0.40, "a"))
+        self.assertTrue(best.consider(agent, 0.55, "d"))
+        moved = agent.get_weights()
+        for w in agent.online.params():
+            w -= 5.0
+        best.restore(agent)
+        for got, want in zip(agent.online.params(), moved):
+            self.assertTrue(np.array_equal(got, want))
+        self.assertFalse(np.array_equal(moved[0], first[0]))
+
+    def test_get_and_set_weights_sync_the_target(self):
+        a, b = DQNAgent(4, 5, hidden=(8,), seed=1), DQNAgent(4, 5, hidden=(8,), seed=2)
+        x = np.linspace(-1, 1, 4).astype(np.float32)[None, :]
+        self.assertFalse(np.allclose(a.online.forward(x), b.online.forward(x)))
+        b.set_weights(a.get_weights())
+        self.assertTrue(np.allclose(a.online.forward(x), b.online.forward(x)))
+        self.assertTrue(np.allclose(b.target.forward(x), b.online.forward(x)))
+        snap = a.get_weights()
+        snap[0][...] = 0.0                                              # é cópia: não mexe no agente
+        self.assertFalse(np.array_equal(a.online.params()[0], snap[0]))
 
 
 class TestAgent(unittest.TestCase):
@@ -431,6 +495,17 @@ class TestTraining(unittest.TestCase):
         last = collect_dagger(agent, env, 3, beta=0.0, seed=20)["agreement"]
         self.assertGreater(last, first)
 
+    def test_on_episode_callback(self):
+        agent, env, seen = self.tiny_agent(), BattleEnv(format="singles", opponent="random"), []
+        train(agent, env, 4, on_episode=seen.append)
+        self.assertEqual(seen, [1, 2, 3, 4])
+
+    def test_evaluate_is_deterministic_for_a_fixed_seed(self):
+        agent = self.tiny_agent()
+        first = evaluate(agent, "heuristic", 4, format="singles", seed=VALID_SEED)
+        again = evaluate(agent, "heuristic", 4, format="singles", seed=VALID_SEED)
+        self.assertEqual(first, again)
+
     def test_make_env_with_several_opponents(self):
         env = make_env("singles", ["random", "heuristic"])
         total, _ = play_random(env, 2, random.Random(2))
@@ -482,6 +557,37 @@ class TestTraining(unittest.TestCase):
         self.assertIn("rodada  1", text)
         self.assertIn("rodada  2", text)
         self.assertIn("após o DAgger", text)
+
+    def test_training_script_checkpoint_keeps_the_best_model(self):
+        import io
+        from contextlib import redirect_stdout
+        from scripts import train_dqn
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "dqn.npz"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                agent = train_dqn.main(["--episodes", "4", "--demo-episodes", "3", "--pretrain-steps", "20", "--hidden", "16",
+                                        "--dagger-iters", "1", "--dagger-episodes", "2", "--dagger-steps", "10",
+                                        "--checkpoint", "--checkpoint-every", "2", "--valid-n", "2", "--eval-n", "2",
+                                        "--out", str(out)])
+            saved = DQNAgent.load(out)
+        text = buf.getvalue()
+        self.assertIn("validação [arranque]", text)
+        self.assertIn("validação [DAgger 1]", text)
+        self.assertIn("validação [reforço 2]", text)
+        self.assertIn("validação [reforço 4]", text)
+        self.assertIn("← melhor até aqui", text)                       # a primeira validação sempre vira o melhor
+        self.assertIn("Checkpoint escolhido", text)
+        self.assertIn("avaliação final, melhor modelo", text)
+        for got, want in zip(saved.online.params(), agent.online.params()):
+            self.assertTrue(np.array_equal(got, want))                  # o arquivo é o modelo restaurado
+
+    def test_checkpoint_options_are_validated(self):
+        from contextlib import redirect_stderr
+        import io
+        from scripts import train_dqn
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            train_dqn.main(["--checkpoint", "--valid-n", "0"])
 
     def test_dagger_needs_demos(self):
         from contextlib import redirect_stderr
