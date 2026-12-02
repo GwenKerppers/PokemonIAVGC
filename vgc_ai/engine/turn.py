@@ -19,6 +19,7 @@ class Action:
     target: object = None           # alvo escolhido (opcional)
     switch_to: object = None        # reserva que entra (kind == "switch")
     terastallize: bool = False      # terastalizar antes de agir (kind == "move")
+    mega: bool = False              # fazer a Mega Evolução antes de agir (kind == "move")
 
 
 @dataclass
@@ -92,8 +93,9 @@ def run_turn(battle, actions, choose_replacement=None):
                 battle.switch_out(p, replacement=act.switch_to)
             result.results.append((act, None))
             continue
-        if not tera_done:                              # depois das trocas e antes do 1º golpe
+        if not tera_done:                              # depois das trocas e antes do 1º golpe: Mega, depois Tera
             tera_done = True
+            _mega_evolve_actions(battle, actions)
             _terastallize_actions(battle, actions)
         move = act.move
         forced = battle.forced_move(p)
@@ -113,6 +115,17 @@ def run_turn(battle, actions, choose_replacement=None):
     result.winner = battle.winner()
     battle.current_actions, battle.turn_pending, battle.turn_queue = {}, set(), []
     return result
+
+
+def _mega_evolve_actions(battle, actions):
+    """Mega Evolução de quem pediu, por velocidade (Trick Room inverte; empate sorteado), uma por lado.
+    No Gen 9 a ordem dos golpes NÃO é recalculada com a velocidade da Mega (só no Gen 7)."""
+    wanting = [a.pokemon for a in actions if a.kind == "move" and a.mega]
+    if len(wanting) > 1:
+        wanting.sort(key=lambda q: (-action_speed(battle, q), battle.rng.randrange(1_000_000)))
+    for p in wanting:
+        if not p.fainted and p in battle.active_pokemon():
+            battle.mega_evolve(p)
 
 
 def _terastallize_actions(battle, actions):

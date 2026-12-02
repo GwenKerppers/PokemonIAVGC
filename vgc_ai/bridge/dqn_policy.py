@@ -15,7 +15,7 @@ class DQNPolicy(Policy):
         for p in side.active:
             if p is None or p.fainted or not p.moves:
                 continue
-            mask, by_index = legal_mask(battle, p, taken_switches=taken)
+            mask, by_index = legal_mask(battle, p, taken_switches=taken, mega_taken=any(a.mega for a in actions))
             idx = self.agent.act(observe(battle, side_index, p), mask, greedy=True)
             choice = by_index[idx]
             if choice.kind == "switch":

@@ -62,6 +62,18 @@ def load_json(name, ruleset=None):
         return json.load(f)
 
 
+def known_item_ids():
+    """Ids dos itens atuais em qualquer ruleset com catálogo (um item pode ser só do Champions, como a Leek)."""
+    ids = set()
+    for ruleset in (DEFAULT_RULESET, "champions"):
+        try:
+            entries = current_entries(load_json("items", ruleset))
+        except FileNotFoundError:
+            continue
+        ids |= {to_id(v.get("name", k)) for k, v in entries.items()}
+    return ids
+
+
 def load_meta(ruleset=None):
     """`meta.json` do catálogo do Champions: commit do Showdown usado, contagens e mecânicas."""
     return load_json("meta", ruleset)

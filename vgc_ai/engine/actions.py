@@ -61,14 +61,16 @@ def _forced_move(battle, p):
         or (p.moves[0] if p.moves else struggle_move(battle))
 
 
-def legal_actions(battle, p, *, include_tera=True, taken_switches=()):
+def legal_actions(battle, p, *, include_tera=True, include_mega=True, taken_switches=(), mega_taken=False):
     """Todas as ações que `p` pode escolher agora.
 
     `taken_switches`: reservas que o parceiro já vai trocar (em duplas dois Pokémon não entram
-    no mesmo lugar). Pokémon com golpe obrigatório (Outrage, carga de 2 turnos, Encore) só têm
+    no mesmo lugar). `mega_taken`: um aliado já vai fazer a Mega Evolução neste turno (só uma por lado).
+    Pokémon com golpe obrigatório (Outrage, carga de 2 turnos, Encore) só têm
     essa ação e não podem trocar.
     """
     can_tera = include_tera and battle.can_terastallize(p)
+    can_mega = include_mega and not mega_taken and battle.can_mega_evolve(p)
     forced = _forced_move(battle, p)
     moves = [forced] if forced is not None else usable_moves(battle, p)
     actions = []
@@ -77,6 +79,8 @@ def legal_actions(battle, p, *, include_tera=True, taken_switches=()):
             actions.append(Action("move", p, move=m, target=target))
             if can_tera:
                 actions.append(Action("move", p, move=m, target=target, terastallize=True))
+            if can_mega:
+                actions.append(Action("move", p, move=m, target=target, mega=True))
     if forced is None and battle.can_switch(p):
         taken = {id(q) for q in taken_switches}
         for r in battle.available_switches(p.side):

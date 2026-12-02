@@ -29,7 +29,7 @@ EVENT_MODES = {
     "switch_out": "void", "prepare_hit": "void", "side_condition_start": "void",
     "try_move": "relay", "redirect_target": "relay", "before_move": "relay", "disable_move": "relay",
     "after_move": "void", "flinch": "void", "fractional_priority": "relay", "faint": "void", "faint_by": "void", "field_change": "void",
-    "update": "void", "terastallize": "void", "miss": "void", "lose_item": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
+    "update": "void", "terastallize": "void", "mega_evolve": "void", "miss": "void", "lose_item": "void", "eat_item": "void", "try_take_item": "relay", "use_item": "void", "try_eat_item": "relay",
     "modify_terrain_duration": "relay", "modify_side_duration": "relay",
     "base_power": "chain", "modify_damage": "chain", "accuracy": "chain",
     "modify_atk": "chain", "modify_def": "chain", "modify_spa": "chain",
@@ -83,13 +83,16 @@ class Side:
         self.fainted_this_turn = False       # algum Pokémon do lado desmaiou neste turno
         self.fainted_last_turn = False       # ... no turno anterior (Retaliate)
         self.tera_used = False               # o lado já terastalizou (uma vez por batalha)
+        self.mega_used = False               # o lado já fez a Mega Evolução (uma vez por batalha)
         self.active = team[:active_count]
         for p in team:
             p.side = self
 
 
 class Battle:
-    def __init__(self, team1, team2, active_count=2, rng=None, verbose=False):
+    def __init__(self, team1, team2, active_count=2, rng=None, verbose=False, rules=None):
+        from vgc_ai.engine.rules import current_rules
+        self.rules = rules or current_rules()    # mecânicas do ruleset: Tera (gen9) ou Mega Evolution (champions)
         self.sides = [Side("p1", team1, active_count), Side("p2", team2, active_count)]
         self.rng = rng or random.Random()
         self.verbose = verbose
@@ -212,7 +215,10 @@ class Battle:
         return used
 
     def item_removable(self, holder):
-        """False se o item de holder está preso a ele (ex.: Booster Energy em Pokémon Paradoxo)."""
+        """False se o item de holder está preso a ele (ex.: Booster Energy em Pokémon Paradoxo, ou a
+        Mega Stone da própria espécie: o `onTakeItem` das pedras no Showdown)."""
+        if holder.mega is not None and holder.item == holder.mega.stone:
+            return False
         it = ITEMS.get(holder.item) if holder.item else None
         return it is None or it.can_take(self, holder)
 
@@ -677,10 +683,42 @@ class Battle:
         return True
 
     def can_terastallize(self, p):
-        """O Pokémon tem tipo Tera, ainda não terastalizou e o lado ainda não usou a Tera."""
+        """O ruleset tem Tera, o Pokémon tem tipo Tera, ainda não terastalizou e o lado ainda não usou a Tera.
+        Quem tem Mega (segura a pedra da forma dele) nunca terastaliza: no Showdown `canTerastallize` é nulo para ele."""
         side = p.side
-        return bool(p.tera_type) and p.tera_type != "Stellar" and not p.terastallized \
-            and not p.fainted and side is not None and not side.tera_used
+        return self.rules.terastallization and bool(p.tera_type) and p.tera_type != "Stellar" \
+            and not p.terastallized and not p.fainted and side is not None and not side.tera_used \
+            and not (self.rules.mega_evolution and p.mega is not None)
+
+    # ------------------------------------------------------------------- Mega Evolution
+    def can_mega_evolve(self, p):
+        """O ruleset tem Mega, p segura a Mega Stone da forma dele, ainda não evoluiu e o lado ainda não usou a Mega.
+
+        Lê `p.item` cru de propósito: no Showdown a Mega não depende de Klutz, Embargo nem Magic Room
+        (por isso não usa `has_item`). Se o item for trocado ou tirado, a Mega deixa de ser possível.
+        """
+        m, side = p.mega, p.side
+        return self.rules.mega_evolution and m is not None and not p.mega_evolved and not p.fainted \
+            and side is not None and not side.mega_used and p.item == m.stone
+
+    def mega_evolve(self, p):
+        """p vira a forma Mega: espécie, tipos, peso, stats e habilidade. É permanente (não reverte ao sair
+        de campo nem ao desmaiar). O HP máximo muda mantendo o dano já sofrido (`updateMaxHp` do Showdown);
+        a habilidade da Mega começa a valer na hora. Só uma Mega por lado e por batalha."""
+        if not self.can_mega_evolve(p):
+            return False
+        m = p.mega
+        p.species = m.species
+        p.types, p.base_types = list(m.types), list(m.types)
+        p.weight = m.weight
+        p.recalc_stats(dict(m.base_stats), hp=True, hp_mode="difference")
+        p.mega_evolved = True
+        p.side.mega_used = True
+        p.ability, p.ability_state = m.ability, {}
+        self.log(f"{p.name} fez a Mega Evolução em {m.species}!")
+        self.run_event("switch_in", subject=p, only=p)        # a habilidade da Mega entra em vigor
+        self.run_event("mega_evolve", subject=p)
+        return True
 
     def terastallize(self, p):
         """p vira do tipo Tera (só ele, para defesa); os tipos originais continuam dando STAB."""

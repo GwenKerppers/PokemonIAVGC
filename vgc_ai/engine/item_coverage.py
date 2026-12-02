@@ -31,11 +31,12 @@ DEPENDS = {
 }
 
 
-def item_coverage(catalog=None):
+def item_coverage(catalog=None, also_known=()):
     """catalog: dict id -> entrada Showdown (ou None se items.json não existe).
 
     Sem catálogo só dá para listar os implementados. Com catálogo, Poké Bolas ficam de fora
-    (não são itens de batalha segurados).
+    (não são itens de batalha segurados). `also_known`: ids de itens de outros rulesets, para não
+    listar como "ausente" um item registrado que existe só lá (a Leek é do Champions).
     """
     implemented = sorted(i.name for i in ITEMS.values() if not i.pending)
     pending = sorted((i.name, i.pending) for i in ITEMS.values() if i.pending)
@@ -43,13 +44,15 @@ def item_coverage(catalog=None):
         return {"catalog": None, "done": implemented, "pending": pending, "no_effect": [],
                 "blocked": [], "missing": [], "extra": []}
     done, miss, no_effect, blocked = [], [], [], []
-    known = {to_id(e.get("name", k)) for k, e in catalog.items()}
+    known = {to_id(e.get("name", k)) for k, e in catalog.items()} | set(also_known)
     for iid, entry in sorted(catalog.items(), key=lambda kv: kv[1].get("name", kv[0])):
         if entry.get("isPokeball"):
             continue
         name = entry.get("name", iid)
         impl = ITEMS.get(to_id(name))
-        if impl is None:
+        if impl is None and entry.get("megaStone"):
+            done.append(name)                    # Mega Stone: o efeito é a mecânica `Battle.mega_evolve` (+ pedra irremovível)
+        elif impl is None:
             if name in NO_BATTLE_EFFECT:
                 no_effect.append(name)
             elif name in DEPENDS:

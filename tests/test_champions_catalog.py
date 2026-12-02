@@ -10,6 +10,13 @@ from vgc_ai.engine.registry import to_id
 
 # Megas que entraram na regulação M-C (Absol Z, Salamence, Garchomp Z, Lucario Z, Golisopod, Baxcalibur)
 M_C_NEW_MEGAS = {"absolmegaz", "salamencemega", "garchompmegaz", "lucariomegaz", "golisopodmega", "baxcaliburmega"}
+# Regulação M-D (a partir de 2026-12-02): 24 Pokémon e 4 Megas novas (Heatran, Latias, Latios e Tatsugiri, que tem 3 formas)
+M_D_NEW_MEGAS = {"heatranmega", "latiasmega", "latiosmega", "tatsugiricurlymega", "tatsugiridroopymega", "tatsugiristretchymega"}
+M_D_NEW_SPECIES = {"cobalion", "cryogonal", "dondozo", "flamigo", "flygon", "grafaiai", "greninjabond", "grumpig", "heatran", "kecleon",
+                   "latias", "latios", "porygonz", "regice", "regidrago", "regieleki", "regigigas", "regirock", "registeel", "seviper",
+                   "tatsugiri", "tatsugiridroopy", "tatsugiristretchy", "terrakion", "virizion", "zangoose"}
+M_C_BANNED_ITEMS = {"adrenalineorb", "assaultvest", "choiceband", "choicespecs", "flameorb", "heatranite", "latiasite", "latiosite",
+                    "mirrorherb", "tatsugirinite", "toxicorb", "weaknesspolicy"}
 
 
 class ChampionsCatalogCase(unittest.TestCase):
@@ -23,6 +30,7 @@ class ChampionsCatalogCase(unittest.TestCase):
         cls.meta = catalog.load_meta()
         cls.mb = catalog.load_regulation("M-B")
         cls.mc = catalog.load_regulation("M-C")
+        cls.md = catalog.load_regulation("M-D")
 
     @classmethod
     def tearDownClass(cls):
@@ -72,7 +80,7 @@ class TestMetaAndRegulations(ChampionsCatalogCase):
     def test_meta_pins_the_showdown_commit(self):
         self.assertRegex(self.meta["showdown_commit"], r"^[0-9a-f]{40}$")
         self.assertRegex(self.meta["showdown_commit_date"], r"^\d{4}-\d{2}-\d{2}$")
-        self.assertEqual([r["id"] for r in self.meta["regulations"]], ["M-B", "M-C"])
+        self.assertEqual([r["id"] for r in self.meta["regulations"]], ["M-B", "M-C", "M-D"])
         self.assertEqual(self.meta["main_mod"], "champions")
 
     def test_mechanics_summary(self):
@@ -81,13 +89,13 @@ class TestMetaAndRegulations(ChampionsCatalogCase):
         self.assertEqual((mech["stat_points_total"], mech["stat_points_per_stat"]), (66, 32))
 
     def test_regulation_rules(self):
-        for reg in (self.mb, self.mc):
+        for reg in (self.mb, self.mc, self.md):
             self.assertEqual(reg["game_type"], "doubles")
             self.assertEqual((reg["level"], reg["team_size"], reg["picked_team_size"]), (50, 6, 4))
             self.assertTrue(reg["species_clause"] and reg["item_clause"])
             self.assertFalse(reg["terastallization"])
             self.assertTrue(reg["mega_evolution"])
-        self.assertEqual(catalog.load_regulation()["id"], "M-C")           # a padrão é a mais recente
+        self.assertEqual(catalog.load_regulation()["id"], "M-D")           # a padrão é a mais recente
 
     def test_unknown_regulation_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -101,22 +109,46 @@ class TestMetaAndRegulations(ChampionsCatalogCase):
         self.assertLessEqual(set(self.mb["species"]), set(self.mc["species"]))      # nada saiu
         self.assertLessEqual(set(self.mb["megas"]), set(self.mc["megas"]))
 
+    def test_m_d_adds_24_pokemon_and_4_megas_over_m_c(self):
+        new_species = set(self.md["species"]) - set(self.mc["species"])
+        new_megas = set(self.md["megas"]) - set(self.mc["megas"])
+        self.assertEqual(new_species, M_D_NEW_SPECIES)
+        self.assertEqual(new_megas, M_D_NEW_MEGAS)
+        # contando Tatsugiri como um Pokémon só (3 formas): 24 Pokémon e 4 Megas, como no Victory Road
+        self.assertEqual(len({s for s in new_species if not s.startswith("tatsugiri")}) + 1, 24)
+        self.assertEqual(len({m.replace("curly", "").replace("droopy", "").replace("stretchy", "") for m in new_megas}), 4)
+        self.assertLessEqual(set(self.mc["species"]), set(self.md["species"]))             # nada saiu
+        self.assertLessEqual(set(self.mc["megas"]), set(self.md["megas"]))
+
+    def test_m_c_pool_is_frozen_and_bans_the_items_added_in_m_d(self):
+        self.assertEqual(self.mc["pool_source"], "frozen")
+        self.assertRegex(self.mc["frozen_from_commit"], r"^[0-9a-f]{40}$")
+        self.assertEqual(set(self.mc["banned_items"]), M_C_BANNED_ITEMS)
+        self.assertEqual(self.md["banned_items"], [])
+        self.assertEqual(self.md["pool_source"], "showdown-validator")
+        for stone in ("heatranite", "latiasite", "latiosite", "tatsugirinite"):            # as pedras das 4 Megas novas da M-D
+            self.assertIn(stone, self.items)
+            self.assertIn(stone, self.mc["banned_items"])
+        for stone in (m_stone for m_stone in M_C_BANNED_ITEMS):
+            self.assertIn(stone, self.items, stone)
+
     def test_spot_checks_of_the_pool(self):
         self.assertIn("rillaboom", self.mc["species"])
         self.assertNotIn("rillaboom", self.mb["species"])
         self.assertIn("garchomp", self.mb["species"])
-        self.assertTrue(all(sid in self.dex for sid in self.mc["species"] + self.mc["megas"]))
+        for reg in (self.mb, self.mc, self.md):
+            self.assertTrue(all(sid in self.dex for sid in reg["species"] + reg["megas"]), reg["id"])
 
 
 class TestMegasAndItems(ChampionsCatalogCase):
     def test_every_legal_mega_is_consistent_with_its_stone_and_base_species(self):
-        for mega_id in self.mc["megas"]:
+        for mega_id in self.md["megas"]:
             mega = self.dex[mega_id]
             self.assertTrue(mega["isMega"], mega_id)
             stone = self.items.get(to_id(mega["requiredItem"]))
             self.assertIsNotNone(stone, f"{mega_id}: pedra {mega['requiredItem']} fora do catálogo")
             self.assertIn(mega["name"], stone["megaStone"].values(), mega_id)         # a pedra aponta para esta Mega
-            self.assertIn(to_id(mega["changesFrom"]), self.mc["species"], mega_id)    # e a forma original é legal
+            self.assertIn(to_id(mega["changesFrom"]), self.md["species"], mega_id)    # e a forma original é legal
 
     def test_floette_mega_comes_from_floette_eternal(self):
         self.assertEqual(self.dex["floettemega"]["changesFrom"], "Floette-Eternal")
@@ -152,7 +184,7 @@ class TestDataConsistency(ChampionsCatalogCase):
         self.assertNotIn("nastyplot", garchomp)               # tinha no Legends Z-A, não no Champions
 
     def test_every_legal_species_has_a_learnset(self):
-        for sid in self.mc["species"]:
+        for sid in self.md["species"]:
             base = to_id(self.dex[sid]["baseSpecies"])
             self.assertTrue(sid in self.learnsets or base in self.learnsets, sid)
 
@@ -180,7 +212,7 @@ class TestDataConsistency(ChampionsCatalogCase):
         abilities = catalog.load_json("abilities")
         for ability in ("dragonize", "firemane", "megasol", "piercingdrill", "spicyspray"):
             self.assertIn(ability, abilities)
-        names = {to_id(n) for sid in self.mc["megas"] for n in self.dex[sid]["abilities"].values()}
+        names = {to_id(n) for sid in self.md["megas"] for n in self.dex[sid]["abilities"].values()}
         self.assertLessEqual({"dragonize", "firemane", "megasol", "piercingdrill", "spicyspray"}, names)
 
 

@@ -22,17 +22,17 @@ class Outcome:
 
 
 def random_actions(battle, rng, tera_chance=0.15, switch_chance=0.1):
-    """Uma ação legal aleatória por Pokémon em campo (trocas e Tera mais raras que golpes)."""
+    """Uma ação legal aleatória por Pokémon em campo (trocas, Tera e Mega mais raras que golpes)."""
     actions = []
     for side in battle.sides:
-        taken = []
+        taken, start = [], len(actions)
         for p in side.active:
             if p is None or p.fainted or not p.moves:
                 continue
-            options = legal_actions(battle, p, taken_switches=taken)
+            options = legal_actions(battle, p, taken_switches=taken, mega_taken=any(a.mega for a in actions[start:]))
             switches = [a for a in options if a.kind == "switch"]
-            plain = [a for a in options if a.kind == "move" and not a.terastallize]
-            tera = [a for a in options if a.kind == "move" and a.terastallize]
+            plain = [a for a in options if a.kind == "move" and not a.terastallize and not a.mega]
+            tera = [a for a in options if a.kind == "move" and (a.terastallize or a.mega)]     # Tera ou Mega
             if switches and rng.random() < switch_chance:
                 choice = rng.choice(switches)
                 taken.append(choice.switch_to)

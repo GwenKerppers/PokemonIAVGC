@@ -74,3 +74,11 @@ def _crowned(name, species):
 
 _crowned("Rusted Sword", "Zacian")
 _crowned("Rusted Shield", "Zamazenta")
+
+
+@item("Leek")
+class Leek(ItemBase):
+    """Farfetch'd e Sirfetch'd (qualquer forma) têm +2 de estágio de crítico. Volta a valer no Champions."""
+
+    def on_modify_crit_ratio(self, ctx):
+        return ctx.relay + 2 if _is(ctx.attacker, "farfetchd", "sirfetchd") else ctx.relay

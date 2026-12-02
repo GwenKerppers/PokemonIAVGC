@@ -22,6 +22,8 @@ class BattlePokemon:
         self.base_moves = None                # golpes originais enquanto Mimic mudou algum slot
         self.tera_type = None                 # tipo Tera escolhido no time (None = sem Tera)
         self.terastallized = None             # tipo Tera ativo (None = ainda não terastalizou)
+        self.mega = None                      # `MegaForme` que a Mega Stone segurada habilita (None = sem Mega)
+        self.mega_evolved = False             # já fez a Mega Evolution (permanente, não reverte nem ao desmaiar)
         self.transform_backup = None          # estado original enquanto está sob Transform
         self.stats = dict(stats)              # hp, atk, def, spa, spd, spe (finais)
         self.max_hp = self.stats["hp"]
@@ -68,10 +70,12 @@ class BattlePokemon:
     def hp_fraction(self):
         return self.hp / self.max_hp
 
-    def recalc_stats(self, base_stats, *, hp=False):
+    def recalc_stats(self, base_stats, *, hp=False, hp_mode="scale"):
         """Recalcula os stats com novos stats base (mudança de forma), mantendo IV/EV/natureza/nível.
 
-        O HP máximo só muda com `hp=True` (o HP atual acompanha a proporção). Sem IV/EV/natureza
+        O HP máximo só muda com `hp=True`. `hp_mode="scale"`: o HP atual acompanha a proporção;
+        `hp_mode="difference"`: o HP atual ganha ou perde a diferença do máximo, mantendo o dano já
+        sofrido (é o `updateMaxHp` do Showdown, usado na Mega Evolução). Sem IV/EV/natureza
         guardados usa IV 31, EV 0 e natureza neutra.
         """
         from vgc_ai.engine.stats import BATTLE_STATS, compute_stats
@@ -79,7 +83,10 @@ class BattlePokemon:
         for s in BATTLE_STATS:
             self.stats[s] = new[s]
         if hp and new["hp"] != self.max_hp:
-            scaled = max(1, self.hp * new["hp"] // self.max_hp) if self.hp else 0
+            if hp_mode == "difference":
+                scaled = max(1, new["hp"] - (self.max_hp - self.hp)) if self.hp > 0 else 0
+            else:
+                scaled = max(1, self.hp * new["hp"] // self.max_hp) if self.hp else 0
             self.stats["hp"] = self.max_hp = new["hp"]
             self.hp = scaled
         self.base_stats = dict(base_stats)

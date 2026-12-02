@@ -32,5 +32,5 @@ Esperado hoje: 685 golpes, 310 abilities e 1518 entradas no pokédex (abilities 
 ## Estado e pendências
 - Catálogo completo para golpes, espécies, learnsets e abilities.
 - Falta: itens (`items.json`) quando a fase 3 começar.
-- Catálogo do Pokémon Champions: feito (parte 11).
+- Catálogo do Pokémon Champions: feito, com as regulações M-B, M-C e M-D (parte 11).
 - Não confundir com `vgc_ai/data/` (Firebase/PokéAPI), que é do **código antigo** (parte 6).

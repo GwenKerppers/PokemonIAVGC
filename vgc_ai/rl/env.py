@@ -100,7 +100,8 @@ class BattleEnv:
         if kind == "replace":
             mask, self._index_map = replacement_mask(self.battle, self.battle.sides[0])
         else:
-            mask, self._index_map = legal_mask(self.battle, p, taken_switches=self._taken)
+            mask, self._index_map = legal_mask(self.battle, p, taken_switches=self._taken,
+                                               mega_taken=any(a.mega for a in self._chosen))
         return obs, mask
 
     def expert_index(self, policy=None):
@@ -111,7 +112,7 @@ class BattleEnv:
             options = self.battle.available_switches(self.battle.sides[0])
             chosen = policy.choose_replacement(self.battle, 0, slot, options)
             return next(i for i, q in self._index_map.items() if q is chosen)
-        options = legal_actions(self.battle, p, taken_switches=self._taken)
+        options = legal_actions(self.battle, p, taken_switches=self._taken, mega_taken=any(a.mega for a in self._chosen))
         return encode_action(self.battle, p, policy.choose_for(self.battle, p, options))
 
     @property

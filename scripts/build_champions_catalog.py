@@ -21,6 +21,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/smogon/pokemon-showdown.git"
 OUT = PROJECT_ROOT / "data" / "catalog" / "champions"
+FROZEN = PROJECT_ROOT / "scripts" / "champions_frozen_pools.json"
 CACHE = PROJECT_ROOT / ".cache" / "showdown"
 
 
@@ -84,7 +85,7 @@ def main(argv=None):
     if tmp.exists():
         shutil.rmtree(tmp)
     run(["node", str(PROJECT_ROOT / "scripts" / "export_showdown_catalog.js"), str(directory), str(tmp),
-         "--commit", head, "--date", date])
+         "--commit", head, "--date", date, "--frozen", str(FROZEN)])
     if out.exists():
         shutil.rmtree(out)
     tmp.rename(out)

@@ -40,7 +40,7 @@ Depois rode `python -m unittest discover -s tests -t .` e `python scripts/covera
   `modify_weight`, `modify_secondaries`, `try_eat_item`, `try_take_item`, `modify_terrain_duration`, `modify_side_duration`,
   `fractional_priority`
 - **void**: `switch_in`, `switch_out`, `prepare_hit`, `end`, `faint`, `faint_by`, `field_change`, `residual`,
-  `weather`, `damaging_hit`, `after_boost`, `after_set_status`, `after_move`, `update`, `terastallize`, `miss`, `lose_item`, `eat_item`, `use_item`
+  `weather`, `damaging_hit`, `after_boost`, `after_set_status`, `after_move`, `update`, `terastallize`, `mega_evolve`, `miss`, `lose_item`, `eat_item`, `use_item`
 
 ## Flags de classe (lidas pelo motor)
 
@@ -58,7 +58,7 @@ Tudo que tem `pending` aparece no relatório de cobertura, para nada ficar
 `get_weight`, `get_crit_ratio`, `can_crit`, `get_stab`, `add_side_condition`, `faint`.
 
 Itens: `item_of`, `has_item`, `ignoring_item`, `use_item`, `eat_item`, `take_item`, `set_item`, `update`,
-`update_all`, `request_switch`, `can_take_item`, `steal_item`, `item_removable`, `consume_item`, `eat_stolen_berry`, `transform_into`, `revert_forms`, `apparent_name`, `can_terastallize`, `terastallize`, `set_types` (Tera: `docs/partes/02-nucleo-do-motor.md`; detalhes em `docs/partes/08-itens.md`).
+`update_all`, `request_switch`, `can_take_item`, `steal_item`, `item_removable`, `consume_item`, `eat_stolen_berry`, `transform_into`, `revert_forms`, `apparent_name`, `can_terastallize`, `terastallize`, `can_mega_evolve`, `mega_evolve`, `set_types` (Tera e Mega: `docs/partes/02-nucleo-do-motor.md`; detalhes em `docs/partes/08-itens.md`).
 
 ## Executar um golpe
 

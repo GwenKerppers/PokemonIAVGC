@@ -4,8 +4,10 @@
  * heranças do mod aplicadas, no mesmo formato por id do catálogo do jogo base (`data/catalog/`).
  *
  * Uso (o Showdown precisa estar compilado: `npm install && node build`):
- *   node scripts/export_showdown_catalog.js <pasta-do-showdown> <pasta-de-saída> [--commit HASH] [--date AAAA-MM-DD]
+ *   node scripts/export_showdown_catalog.js <pasta-do-showdown> <pasta-de-saída> [--commit HASH] [--date AAAA-MM-DD] [--frozen ARQUIVO.json]
  *
+ * `--frozen`: listas de Pokémon legais de regulações que o Showdown já não modela (ver scripts/champions_frozen_pools.json);
+ * essas regulações usam a lista congelada em vez do validador.
  * Regulações exportadas (mod -> formato do Showdown): ver REGULATIONS abaixo. A legalidade de cada
  * espécie vem do próprio validador do Showdown (`TeamValidator.validateSet`), não de listas à mão.
  * Quem chama (scripts/build_champions_catalog.py) é quem baixa e compila o Showdown.
@@ -20,11 +22,15 @@ if (args.length < 2) {
 }
 const [showdownDir, outDir] = args;
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
+const frozenFile = opt('--frozen');
+const FROZEN = frozenFile ? JSON.parse(fs.readFileSync(frozenFile, 'utf8')) : {};
 
-// Ordem: a última é a regulação padrão do catálogo. O mod principal (`champions`) é a regulação atual.
+// Ordem: a última é a regulação padrão do catálogo (a mais recente). Desde 2026-12-02 o mod `champions` é o da
+// M-D e a M-C é o mesmo mod com uma lista de banimentos no formato; a M-B ainda tem o mod próprio `championsregmb`.
 const REGULATIONS = [
   {id: 'M-B', mod: 'championsregmb', format: '[Gen 9 Champions] VGC 2026 Reg M-B'},
   {id: 'M-C', mod: 'champions', format: '[Gen 9 Champions] VGC 2026 Reg M-C'},
+  {id: 'M-D', mod: 'champions', format: '[Gen 9 Champions] VGC 2026 Reg M-D'},
 ];
 const MAIN_MOD = 'champions';
 
@@ -124,6 +130,7 @@ function ruleSummary(reg) {
     level: table.adjustLevel || table.maxLevel || 50,
     team_size: table.maxTeamSize,
     picked_team_size: table.pickedTeamSize,
+    banned_items: (format.banlist || []).map((name) => Dex.toID(name)),     // itens banidos pelo formato (a M-C bane os que entraram na M-D)
     species_clause: table.has('speciesclause'),
     item_clause: table.has('itemclause'),
     // As mecânicas abaixo vêm do código do mod, não de suposição.
@@ -144,15 +151,23 @@ const main = exportMainData(mainDex);
 const regulations = {};
 const everyLegal = new Set();
 for (const reg of REGULATIONS) {
-  const legal = legalSpecies(reg);
-  legal.forEach((s) => everyLegal.add(s.id));
-  regulations[reg.id] = {
-    mod: reg.mod,
-    ...ruleSummary(reg),
-    species: legal.filter((s) => !s.isMega).map((s) => s.id),
-    megas: legal.filter((s) => s.isMega).map((s) => s.id),
-  };
-  console.log(`  ${reg.id}: ${regulations[reg.id].species.length} espécies e ${regulations[reg.id].megas.length} Megas legais`);
+  let species, megas, source;
+  if (FROZEN[reg.id]) {
+    const frozen = FROZEN[reg.id];
+    const unknown = [...frozen.species, ...frozen.megas].filter((id) => !mainDex.species.get(id).exists);
+    if (unknown.length) throw new Error(`${reg.id} congelada tem espécies que o mod não conhece: ${unknown.join(', ')}`);
+    species = frozen.species;
+    megas = frozen.megas;
+    source = {pool_source: 'frozen', frozen_from_commit: frozen.source_commit, frozen_from_date: frozen.source_date};
+  } else {
+    const legal = legalSpecies(reg);
+    species = legal.filter((s) => !s.isMega).map((s) => s.id);
+    megas = legal.filter((s) => s.isMega).map((s) => s.id);
+    source = {pool_source: 'showdown-validator'};
+  }
+  [...species, ...megas].forEach((id) => everyLegal.add(id));
+  regulations[reg.id] = {mod: reg.mod, ...ruleSummary(reg), ...source, species, megas};
+  console.log(`  ${reg.id}: ${species.length} espécies e ${megas.length} Megas legais (${source.pool_source})`);
 }
 
 // Todas as formas ligadas às legais (battle-only, regionais, cosméticas) precisam existir no pokedex.

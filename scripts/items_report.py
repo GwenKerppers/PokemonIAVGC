@@ -14,7 +14,7 @@ def main():
         items = catalog.current_entries(catalog.load_json("items"))
     except FileNotFoundError:
         items = None
-    cov = item_coverage(items)
+    cov = item_coverage(items, also_known=catalog.known_item_ids())
     out = PROJECT_ROOT / "docs" / "ITEMS_COVERAGE.md"
     out.write_text(render_markdown(cov), encoding="utf-8")
     if items is None:

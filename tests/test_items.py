@@ -122,6 +122,12 @@ class TestStatAndPowerItems(unittest.TestCase):
         self.assertGreater(dmg(bm, m, bm.sides[1].active[0], hit()), 46)
         self.assertEqual(dmg(bm, m, bm.sides[1].active[0], hit(cat="Special")), 46)
 
+    def test_leek_raises_crit_ratio_by_two_only_for_the_stick_users(self):
+        for species, bonus in (("Farfetch'd", 2), ("Farfetch'd-Galar", 2), ("Sirfetch'd", 2), ("Pikachu", 0)):
+            holder, plain, d = A(species, item="Leek"), A(species), A("D")
+            b = battle(holder, d)
+            self.assertEqual(b.get_crit_ratio(hit(), holder, d), b.get_crit_ratio(hit(), plain, d) + bonus, species)
+
     def test_scope_lens_raises_crit_ratio(self):
         plain, scope = A("P"), A("S", item="Scope Lens")
         b = battle([plain, scope], [mk("D")], active=2)

@@ -2,7 +2,8 @@
 observação (floats) do ponto de vista de um Pokémon. Só motor; independe do algoritmo de IA.
 
 Espaço de ações **por Pokémon** (`ACTION_SIZE` = 37):
-    índice = slot_do_golpe * 8 + alvo * 2 + tera        (slot 0..3, alvo 0..3, tera 0/1)  -> 0..31
+    índice = slot_do_golpe * 8 + alvo * 2 + especial    (slot 0..3, alvo 0..3, especial 0/1)  -> 0..31
+    (o bit especial é a Terastalização no jogo base e a Mega Evolução no Champions; cada Pokémon só tem uma das duas)
     índice = 32 + posição da reserva entre os não-ativos do time                           -> 32..36
 alvo: 0 = adversário do slot 0, 1 = adversário do slot 1, 2 = aliado, 3 = sem escolha/si mesmo.
 Struggle usa o slot 0. Em duplas a IA decide um Pokémon por vez (passando `taken_switches`).
@@ -56,14 +57,15 @@ def encode_action(battle, p, action):
     slot = next((i for i, m in enumerate(p.moves) if m.id == action.move.id), 0)
     if slot >= N_SLOTS:
         raise ValueError("golpes demais para o espaço de ações")
-    return slot * 8 + target_code(p, action.target) * 2 + int(bool(action.terastallize))
+    return slot * 8 + target_code(p, action.target) * 2 + int(bool(action.terastallize or action.mega))
 
 
-def legal_mask(battle, p, taken_switches=(), include_tera=True):
+def legal_mask(battle, p, taken_switches=(), include_tera=True, include_mega=True, mega_taken=False):
     """(máscara 0/1 de tamanho ACTION_SIZE, dict índice -> Action) das ações legais de `p`."""
     mask = [0] * ACTION_SIZE
     by_index = {}
-    for a in legal_actions(battle, p, include_tera=include_tera, taken_switches=taken_switches):
+    for a in legal_actions(battle, p, include_tera=include_tera, include_mega=include_mega,
+                           taken_switches=taken_switches, mega_taken=mega_taken):
         i = encode_action(battle, p, a)
         mask[i] = 1
         by_index.setdefault(i, a)
@@ -110,13 +112,15 @@ def _mon_block(battle, p, own):
     vec += _types_vec(p.current_types())
     vec += [1.0 if p.terastallized else 0.0]
     vec += _types_vec([p.tera_type] if own and p.tera_type and not p.terastallized else [])
+    vec += [1.0 if p.mega_evolved else 0.0,
+            1.0 if p.mega is not None and not p.mega_evolved and p.item == p.mega.stone else 0.0]   # já evoluiu | tem a pedra
     vec += [max(-6, min(6, p.boosts.get(k, 0))) / 6 for k in BOOST_KEYS]
     vec += _onehot(p.status, STATUSES)
     vec += stats
     return vec
 
 
-_MON_LEN = 2 + len(TYPES) + 1 + len(TYPES) + len(BOOST_KEYS) + len(STATUSES) + 5
+_MON_LEN = 2 + len(TYPES) + 1 + len(TYPES) + 2 + len(BOOST_KEYS) + len(STATUSES) + 5
 
 
 def _mon_names(prefix):
@@ -124,6 +128,7 @@ def _mon_names(prefix):
     n += [f"{prefix}.tipo.{t}" for t in TYPES]
     n += [f"{prefix}.terastalizado"]
     n += [f"{prefix}.tera_tipo.{t}" for t in TYPES]
+    n += [f"{prefix}.mega_evoluido", f"{prefix}.mega_pedra"]
     n += [f"{prefix}.estagio.{k}" for k in BOOST_KEYS]
     n += [f"{prefix}.status.{s}" for s in STATUSES]
     n += [f"{prefix}.stat.{s}" for s in ("atk", "def", "spa", "spd", "spe")]
@@ -183,7 +188,7 @@ def _move_block(battle, p, slot, foes):
     # nocaute: o dano esperado (com precisão) chega a 95% do HP atual do alvo (mesmo critério da heurística)
     vec += [1.0 if f is not None and not f.fainted and frac * f.max_hp >= f.hp * 0.95 else 0.0
             for f, frac in zip(foes, fractions)]
-    tera_ready = bool(p.tera_type) and not p.terastallized and not p.side.tera_used
+    tera_ready = battle.can_terastallize(p)
     vec += [1.0 if m.heal else 0.0, 1.0 if raises_own_stats(m) else 0.0, 1.0 if lowers_target_stats(m) else 0.0,
             1.0 if m.status else 0.0, 1.0 if changes_field(m) else 0.0,
             1.0 if tera_ready and m.type == p.tera_type else 0.0]
@@ -227,7 +232,10 @@ def observe(battle, side_index, p):
     vec += _onehot(battle.terrain, TERRAINS)
     vec += [1.0 if "trickroom" in battle.pseudo_weather else 0.0]
     vec += _side_vec(own_side) + _side_vec(foe_side)
-    vec += [0.0 if own_side.tera_used else 1.0, 0.0 if foe_side.tera_used else 1.0]
+    vec += [1.0 if battle.rules.terastallization and not own_side.tera_used else 0.0,
+            1.0 if battle.rules.terastallization and not foe_side.tera_used else 0.0]
+    vec += [1.0 if battle.rules.mega_evolution and not own_side.mega_used else 0.0,
+            1.0 if battle.rules.mega_evolution and not foe_side.mega_used else 0.0]
     vec += [len(battle.available_switches(foe_side)) / MAX_RESERVES]
     for mon, own in ((p, True), (ally, True), (foes[0], False), (foes[1], False)):
         vec += _mon_block(battle, mon, own)
@@ -243,7 +251,7 @@ def feature_names():
     names = [f"clima.{w}" for w in WEATHERS]
     names += [f"terreno.{t}" for t in TERRAINS] + ["trickroom"]
     names += _side_names("meu_lado") + _side_names("lado_adv")
-    names += ["tera_disponivel.meu", "tera_disponivel.adv", "reservas_adv_vivas"]
+    names += ["tera_disponivel.meu", "tera_disponivel.adv", "mega_disponivel.meu", "mega_disponivel.adv", "reservas_adv_vivas"]
     for prefix in ("ativo", "aliado", "adv0", "adv1"):
         names += _mon_names(prefix)
     for slot in range(N_SLOTS):

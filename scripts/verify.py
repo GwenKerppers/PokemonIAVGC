@@ -173,7 +173,7 @@ def check_registries(moves, abilities):
         warn("items.json ausente do catálogo: rode `python scripts/build_catalog.py` (internet) "
              "para validar os itens e ver o que falta")
     if item_cat is not None:
-        known = {to_id(v.get("name", k)) for k, v in item_cat.items()}
+        known = {to_id(v.get("name", k)) for k, v in item_cat.items()} | _cat.known_item_ids()
         ghost_it = sorted(i for i in ITEMS if i not in known)
         if ghost_it:
             warn(f"{len(ghost_it)} itens registrados fora do catálogo Gen 9 "

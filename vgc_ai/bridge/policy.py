@@ -31,7 +31,7 @@ def _side_actions(battle, side, pick):
     for p in side.active:
         if p is None or p.fainted or not p.moves:
             continue
-        options = legal_actions(battle, p, taken_switches=taken)
+        options = legal_actions(battle, p, taken_switches=taken, mega_taken=any(a.mega for a in actions))
         choice = pick(p, options, taken)
         if choice.kind == "switch":
             taken.append(choice.switch_to)
@@ -52,12 +52,12 @@ class RandomPolicy(Policy):
     def choose_actions(self, battle, side_index):
         def pick(p, options, taken):
             switches = [a for a in options if a.kind == "switch"]
-            plain = [a for a in options if a.kind == "move" and not a.terastallize]
-            tera = [a for a in options if a.kind == "move" and a.terastallize]
+            plain = [a for a in options if a.kind == "move" and not a.terastallize and not a.mega]
+            special = [a for a in options if a.kind == "move" and (a.terastallize or a.mega)]   # Tera ou Mega
             if switches and self.rng.random() < self.switch_chance:
                 return self.rng.choice(switches)
-            if tera and self.rng.random() < self.tera_chance:
-                return self.rng.choice(tera)
+            if special and self.rng.random() < self.tera_chance:
+                return self.rng.choice(special)
             return self.rng.choice(plain)
         return _side_actions(battle, battle.sides[side_index], pick)
 
@@ -101,7 +101,8 @@ def score_move(battle, p, action):
 
 
 class HeuristicPolicy(Policy):
-    """Escolhe o golpe com mais dano esperado (e nocautes); troca só se estiver sem opção boa."""
+    """Escolhe o golpe com mais dano esperado (e nocautes); troca só se estiver sem opção boa.
+    Faz a Mega Evolução assim que pode (junto do golpe escolhido) e terastaliza quando o golpe é do tipo Tera."""
 
     name = "heuristic"
 
@@ -111,12 +112,15 @@ class HeuristicPolicy(Policy):
 
     def choose_for(self, battle, p, options):
         """A melhor ação entre `options` (as ações legais de `p`)."""
-        moves = [a for a in options if a.kind == "move" and not a.terastallize]
+        moves = [a for a in options if a.kind == "move" and not a.terastallize and not a.mega]
         scored = [(score_move(battle, p, a), -i, a) for i, a in enumerate(moves)]
         best_score, _, best = max(scored, key=lambda x: (x[0], x[1]))
         switches = [a for a in options if a.kind == "switch"]
         if switches and best_score < self.switch_threshold:
             return self._best_switch(battle, p, switches)
+        mega = [a for a in options if a.mega and a.move is best.move and a.target is best.target]
+        if mega:
+            return mega[0]
         if self.tera and best.move.type == (p.tera_type or "") and best.move.category != "Status":
             tera = [a for a in options if a.terastallize and a.move is best.move and a.target is best.target]
             if tera:
