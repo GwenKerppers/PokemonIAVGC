@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from vgc_ai.engine import catalog
 from vgc_ai.engine.battle import Battle
-from vgc_ai.engine.teams import TeamGenerator
+from vgc_ai.engine.teams import battle_data, new_generator
 from vgc_ai.engine.turn import run_turn
 
 FORMATS = {"singles": 1, "doubles": 2}
@@ -34,12 +34,13 @@ def play_match(policies, *, seed=0, format="doubles", pool_size=6, bring=4, max_
     `generator` (TeamGenerator) pode ser reaproveitado entre partidas.
     """
     rng = random.Random(seed)
-    gen = generator or TeamGenerator(rng)
+    gen = generator or new_generator(rng)
     gen.rng = rng
     pools = (gen.team(pool_size), gen.team(pool_size))
     teams = tuple(p.select_team(pool, bring) for p, pool in zip(policies, pools))
-    battle = Battle(teams[0], teams[1], active_count=FORMATS[format], rng=random.Random(seed + 1000))
-    battle.catalog_moves = moves if moves is not None else catalog.load_moves()
+    rules, moves, items = battle_data(gen, moves, items)
+    battle = Battle(teams[0], teams[1], active_count=FORMATS[format], rng=random.Random(seed + 1000), rules=rules)
+    battle.catalog_moves = moves
     battle.catalog_items = items if items is not None else _load_items()
     battle.start()
 
@@ -70,11 +71,11 @@ def play_match(policies, *, seed=0, format="doubles", pool_size=6, bring=4, max_
     return MatchResult(seed, False, max_turns, None, names)
 
 
-def run_series(make_policy_a, make_policy_b, n, *, seed=0, format="doubles", **kw):
+def run_series(make_policy_a, make_policy_b, n, *, seed=0, format="doubles", regulation=None, **kw):
     """Joga `n` partidas trocando de lado a cada uma (tira o viés de lado).
 
     `make_policy_*` são funções `rng -> Policy`. Devolve dict com vitórias de A e B, empates e
-    partidas sem fim.
+    partidas sem fim. `regulation`: regulação do Champions dos times (padrão a mais recente).
     """
     gen = None
     tally = {"a": 0, "b": 0, "draws": 0, "unfinished": 0, "matches": n}
@@ -84,7 +85,7 @@ def run_series(make_policy_a, make_policy_b, n, *, seed=0, format="doubles", **k
         swap = i % 2 == 1
         policies = (b, a) if swap else (a, b)
         if gen is None:
-            gen = TeamGenerator(random.Random(s))
+            gen = new_generator(random.Random(s), regulation=regulation)
         res = play_match(policies, seed=s, format=format, generator=gen, **kw)
         if not res.finished:
             tally["unfinished"] += 1

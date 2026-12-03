@@ -16,6 +16,7 @@ class BattlePokemon:
         self.ivs = dict(ivs) if ivs else None      # usados por recalc_stats (mudança de forma)
         self.evs = dict(evs) if evs else None
         self.nature = nature
+        self.stat_points = None               # Stat Points (Champions); None = EV/IV do jogo base
         self.pending_carry = None             # o que Baton Pass/Shed Tail passam ao reserva
         self.types = [t.capitalize() for t in types]
         self.base_types = list(self.types)    # tipos originais (voltam ao sair de campo)
@@ -78,8 +79,11 @@ class BattlePokemon:
         sofrido (é o `updateMaxHp` do Showdown, usado na Mega Evolução). Sem IV/EV/natureza
         guardados usa IV 31, EV 0 e natureza neutra.
         """
-        from vgc_ai.engine.stats import BATTLE_STATS, compute_stats
-        new = compute_stats(base_stats, self.ivs, self.evs, self.nature or "Hardy", self.level)
+        from vgc_ai.engine.stats import BATTLE_STATS, compute_stats, compute_stats_sp
+        if self.stat_points is not None:
+            new = compute_stats_sp(base_stats, self.stat_points, self.nature or "Hardy")
+        else:
+            new = compute_stats(base_stats, self.ivs, self.evs, self.nature or "Hardy", self.level)
         for s in BATTLE_STATS:
             self.stats[s] = new[s]
         if hp and new["hp"] != self.max_hp:

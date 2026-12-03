@@ -19,6 +19,9 @@ Testes automatizados (`unittest`, sem dependências extras) do motor novo. Rodam
 | `test_simulate.py` | batalhas aleatórias completas (singles e duplas) sem exceção e determinísticas |
 | `test_stats.py` | fórmula de stats (valores conhecidos do Showdown), tabela de naturezas, validação de IV/EV, `recalc_stats` |
 | `test_commander_illusion.py` | Commander + Order Up, Opportunist, Mirror Herb, Illusion, Comatose |
+| `test_mega.py` | Mega Evolution: dados da forma (catálogo do Champions), regras por ruleset, efeitos (stats, tipos, habilidade, HP), uma por lado, pedra irremovível, Klutz/Embargo, ordem no turno (Gen 9), ações, observação, políticas e batalhas aleatórias |
+| `test_champions_catalog.py` | catálogo do Champions: seletor de ruleset, `meta.json`, regulações M-B/M-C/M-D (contra o Victory Road), Megas e pedras, PP, itens banidos |
+| `test_champions_teams.py` | Stat Points, PP do Champions, gerador de times do Champions (legalidade, Mega Stone, regulações antigas), fábrica por ruleset, partidas e ambiente de treino, opções `--ruleset`/`--regulation` |
 | `test_tera.py` | Terastalização: estado, STAB, defesa, piso de 60, ordem do turno, tipos que não mudam, Tera Blast/Starstorm, Teraform Zero, Embody Aspect |
 | `test_copy_moves.py` | Mimic, Sketch, Transform, Imposter, Reflect Type, Struggle, Retaliate, Spite, Topsy-Turvy, Tidy Up, Population Bomb, Uproar, Judgment |
 | `test_item_abilities.py` | abilities que reagem a itens (Unburden, Pickup, Pickpocket, Magician, Symbiosis, Harvest, Cud Chew, Ripen, Cheek Pouch) |

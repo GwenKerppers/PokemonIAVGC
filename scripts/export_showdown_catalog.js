@@ -119,6 +119,24 @@ function legalSpecies(reg) {
   return legal;
 }
 
+/** Itens que o validador do Showdown aceita na regulação num Pokémon qualquer (as pedras e os itens presos a uma espécie
+ *  ficam de fora: eles entram pela espécie). */
+function legalItems(reg) {
+  const dex = Dex.mod(reg.mod);
+  const validator = TeamValidator.get(reg.format);
+  const out = [];
+  for (const item of dex.items.all()) {
+    if (item.isNonstandard) continue;
+    const set = {
+      species: 'Garchomp', ability: 'Rough Skin', moves: ['earthquake'], level: 50, item: item.name,
+      evs: {hp: 32, atk: 32, def: 2, spa: 0, spd: 0, spe: 0}, ivs: {hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31},
+      nature: 'Serious', gender: '',
+    };
+    if (!validator.validateSet(set, {})) out.push(item.id);
+  }
+  return out;
+}
+
 function ruleSummary(reg) {
   const dex = Dex.mod(reg.mod);
   const format = Dex.formats.get(reg.format);
@@ -166,8 +184,9 @@ for (const reg of REGULATIONS) {
     source = {pool_source: 'showdown-validator'};
   }
   [...species, ...megas].forEach((id) => everyLegal.add(id));
-  regulations[reg.id] = {mod: reg.mod, ...ruleSummary(reg), ...source, species, megas};
-  console.log(`  ${reg.id}: ${species.length} espécies e ${megas.length} Megas legais (${source.pool_source})`);
+  const items = legalItems(reg);
+  regulations[reg.id] = {mod: reg.mod, ...ruleSummary(reg), ...source, species, megas, items};
+  console.log(`  ${reg.id}: ${species.length} espécies, ${megas.length} Megas e ${items.length} itens legais (${source.pool_source})`);
 }
 
 // Todas as formas ligadas às legais (battle-only, regionais, cosméticas) precisam existir no pokedex.

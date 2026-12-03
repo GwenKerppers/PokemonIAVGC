@@ -14,12 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import vgc_ai.engine.abilities  # noqa: E402,F401
 from vgc_ai.engine import catalog  # noqa: E402
 from vgc_ai.engine.simulate import _load_items, play_random_battle  # noqa: E402
-from vgc_ai.engine.teams import TeamGenerator  # noqa: E402
+from vgc_ai.engine.teams import new_generator  # noqa: E402
 
 
 def run(n, active, start):
-    moves, items = catalog.load_moves(), _load_items()
-    generator = TeamGenerator()
+    generator = new_generator()
+    moves, items = (generator.moves, generator.catalog_items or _load_items()) if generator.rules is not None \
+        else (catalog.load_moves(), _load_items())
     finished = stalled = 0
     errors, first_seed = collections.Counter(), {}
     for seed in range(start, start + n):

@@ -21,6 +21,7 @@ DAgger (corrige o desvio da cópia pura da heurística; precisa de --demo-episod
         --dagger-episodes 400 --dagger-steps 3000 --episodes 0 --opponent random,heuristic
 """
 import argparse
+import random
 import sys
 import time
 from pathlib import Path
@@ -29,6 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import vgc_ai.engine.abilities  # noqa: E402,F401
 from vgc_ai.engine.observe import ACTION_SIZE, OBS_SIZE  # noqa: E402
+from vgc_ai.engine import catalog  # noqa: E402
+from vgc_ai.engine.teams import new_generator  # noqa: E402
 from vgc_ai.rl.dqn import DQNAgent  # noqa: E402
 from vgc_ai.rl.train import (VALID_SEED, BestModel, OpponentPool, collect_dagger, collect_demos,  # noqa: E402
                              collect_greedy, describe_tally, evaluate, make_env, train)
@@ -73,6 +76,9 @@ def main(argv=None):
     ap.add_argument("--expert-decay", type=int, default=0,
                     help="episódios de reforço em que o peso do especialista (demonstrações e margem) cai até --expert-floor (0 = fixo)")
     ap.add_argument("--expert-floor", type=float, default=0.0, help="peso mínimo do especialista ao fim do --expert-decay (0 a 1)")
+    ap.add_argument("--ruleset", choices=("gen9", "champions"),
+                    help="regras e catálogo dos times e das batalhas (padrão: VGC_RULESET ou gen9). Modelos treinados em um não valem no outro")
+    ap.add_argument("--regulation", help="regulação do Champions (M-B, M-C, M-D...); padrão a mais recente")
     ap.add_argument("--eval-n", type=int, default=200, help="partidas de avaliação final por adversário (0 = pula)")
     ap.add_argument("--checkpoint", action="store_true",
                     help="valida durante o treino e salva o melhor modelo (não o último)")
@@ -80,6 +86,10 @@ def main(argv=None):
                     help="partidas de validação contra a heurística por checkpoint (100 é ruído demais: ±5 pontos)")
     ap.add_argument("--checkpoint-every", type=int, default=500, help="episódios de reforço entre validações")
     args = ap.parse_args(argv)
+    if args.ruleset:
+        catalog.set_ruleset(args.ruleset)
+    if args.regulation and catalog.get_ruleset() != "champions":
+        ap.error("--regulation só existe no ruleset champions (use --ruleset champions)")
     if args.n_step < 1 or not 0.0 <= args.self_play <= 1.0 or args.snapshot_every < 1 or args.max_snapshots < 1:
         ap.error("--n-step e --snapshot-every precisam ser >= 1, --self-play entre 0 e 1 e --max-snapshots >= 1")
     if args.warmup_steps < 0 or args.warmup_episodes < 0 or args.expert_decay < 0 or not 0.0 <= args.expert_floor <= 1.0:
@@ -103,7 +113,12 @@ def main(argv=None):
         hidden = tuple(start.cfg["hidden"])
     pool = OpponentPool(args.opponent.split(","), self_play=args.self_play, max_snapshots=args.max_snapshots) \
         if args.self_play > 0 else None
-    env = make_env(args.format, pool or args.opponent.split(","), ko_bonus=args.ko_bonus, hp_weight=args.hp_weight)
+    try:
+        generator = new_generator(random.Random(0), regulation=args.regulation)
+    except ValueError as e:
+        ap.error(str(e))
+    env = make_env(args.format, pool or args.opponent.split(","), ko_bonus=args.ko_bonus, hp_weight=args.hp_weight,
+                   generator=generator)
     agent = DQNAgent(OBS_SIZE, ACTION_SIZE, hidden=hidden,
                      lr=args.lr, gamma=args.gamma, eps_decay_steps=args.eps_decay, eps_start=args.eps_start,
                      demo_capacity=args.demo_capacity, label_capacity=args.label_capacity, seed=args.seed)
@@ -114,7 +129,7 @@ def main(argv=None):
     def report(label):
         if args.eval_n:
             for opp in ("random", "heuristic"):
-                r = evaluate(agent, opp, args.eval_n, format=args.format)
+                r = evaluate(agent, opp, args.eval_n, format=args.format, regulation=args.regulation)
                 print(f"  {label}, contra {opp}: {describe_tally(r)}")
 
     best, last_validated = BestModel(), [None]
@@ -123,7 +138,7 @@ def main(argv=None):
         """Joga `--valid-n` partidas contra a heurística (sementes de validação) e guarda se for o melhor."""
         if not args.checkpoint:
             return
-        r = evaluate(agent, "heuristic", args.valid_n, format=args.format, seed=VALID_SEED)
+        r = evaluate(agent, "heuristic", args.valid_n, format=args.format, seed=VALID_SEED, regulation=args.regulation)
         improved = best.consider(agent, r["a"] / r["matches"], label)
         last_validated[0] = label
         print(f"  validação [{label}]: {describe_tally(r)}{'  ← melhor até aqui' if improved else ''}")

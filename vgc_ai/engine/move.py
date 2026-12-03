@@ -113,7 +113,7 @@ class Move:
             pseudo_weather=d.get("pseudoWeather"),
             ignore_immunity=bool(d.get("ignoreImmunity", False)),
             ohko=d.get("ohko", False),
-            pp=d.get("pp", 5),
+            pp=d.get("maxpp", d.get("pp", 5)),         # `maxpp`: PP máximo do Champions, (PP/5 + 1) * 4
             damage_fixed=d.get("damage"),
             override_offensive_stat=d.get("overrideOffensiveStat"),
             override_defensive_stat=d.get("overrideDefensiveStat"),

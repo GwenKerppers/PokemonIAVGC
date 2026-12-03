@@ -16,6 +16,7 @@ Checagens:
 Sai com código 1 se algo falhar. Avisos (⚠) não derrubam a verificação.
 """
 import ast
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -202,6 +203,19 @@ def check_fuzz():
                  + proc.stderr[-300:])
 
 
+def check_fuzz_champions():
+    print("6b. Batalhas aleatórias no Pokémon Champions (Mega Evolution, Stat Points)")
+    for active in (1, 2):
+        proc = subprocess.run([sys.executable, "scripts/fuzz_battles.py", "30", str(active), "900"], cwd=ROOT,
+                              capture_output=True, text=True, env={**os.environ, "VGC_RULESET": "champions"})
+        first = (proc.stdout.strip().splitlines() or ["(sem saída)"])[0]
+        if proc.returncode == 0:
+            ok(first)
+        else:
+            fail("o motor lançou exceção em batalha aleatória do Champions:\n    " + proc.stdout.strip().replace("\n", "\n    ")
+                 + proc.stderr[-300:])
+
+
 def main():
     print(f"Verificando {ROOT.name}\n")
     check_tests()
@@ -212,6 +226,7 @@ def main():
     check_registries(moves, abilities)
     if moves is not None:
         check_fuzz()
+        check_fuzz_champions()
     print()
     if failures:
         print(f"FALHOU: {len(failures)} problema(s), {len(warnings)} aviso(s).")

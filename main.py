@@ -6,6 +6,8 @@ Padrão: simula partidas pelo motor novo (`vgc_ai.engine`), sem internet, Tensor
 Exemplos:
     python main.py                                  # 20 partidas em duplas: heurística x aleatória
     python main.py --battles 100 --format singles --p1 heuristic --p2 heuristic
+    python main.py --ruleset champions              # Pokémon Champions (Mega Evolution, Stat Points), regulação mais recente
+    python main.py --ruleset champions --regulation M-C
     python main.py --legacy                         # fluxo antigo
 """
 import argparse
@@ -64,11 +66,22 @@ def legacy_main():
 def engine_main(args):
     from vgc_ai.bridge.policy import make_policy
     from vgc_ai.bridge.runner import run_series
+    from vgc_ai.engine import catalog
+    from vgc_ai.engine.teams import new_generator
 
-    print(f"Simulando {args.battles} partidas ({args.format}): "
+    if args.ruleset:
+        catalog.set_ruleset(args.ruleset)
+    ruleset = catalog.get_ruleset()
+    if args.regulation:
+        try:
+            new_generator(regulation=args.regulation)          # valida o ruleset e a regulação antes de simular
+        except ValueError as e:
+            sys.exit(f"erro: {e}")
+    print(f"Simulando {args.battles} partidas ({args.format}, {ruleset}"
+          f"{', ' + args.regulation if args.regulation else ''}): "
           f"{args.p1} (A) x {args.p2} (B), semente {args.seed}...")
     tally = run_series(lambda rng: make_policy(args.p1, rng), lambda rng: make_policy(args.p2, rng),
-                       args.battles, seed=args.seed, format=args.format)
+                       args.battles, seed=args.seed, format=args.format, regulation=args.regulation)
     n = max(1, tally["matches"])
     print(f"  A ({args.p1}): {tally['a']} vitórias ({tally['a'] / n:.0%})")
     print(f"  B ({args.p2}): {tally['b']} vitórias ({tally['b'] / n:.0%})")
@@ -86,6 +99,9 @@ def build_parser():
                         help="política do lado A: random, heuristic ou dqn:caminho/modelo.npz")
     parser.add_argument("--p2", default="random", help="política do lado B: random ou heuristic")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--ruleset", choices=("gen9", "champions"),
+                        help="regras e catálogo: gen9 (jogo base, com Tera) ou champions (Mega Evolution); padrão: VGC_RULESET ou gen9")
+    parser.add_argument("--regulation", help="regulação do Champions (M-B, M-C, M-D...); padrão a mais recente")
     return parser
 
 

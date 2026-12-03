@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from vgc_ai.engine import catalog
 from vgc_ai.engine.actions import legal_actions
 from vgc_ai.engine.battle import Battle
-from vgc_ai.engine.teams import TeamGenerator
+from vgc_ai.engine.teams import battle_data, new_generator
 from vgc_ai.engine.turn import Action, run_turn
 
 
@@ -57,11 +57,12 @@ def play_random_battle(seed, active_count=1, team_size=4, max_turns=150, moves=N
                        generator=None):
     """`generator` (TeamGenerator) pode ser reaproveitado entre batalhas para não reler o catálogo."""
     rng = random.Random(seed)
-    gen = generator or TeamGenerator(rng)
+    gen = generator or new_generator(rng)
     gen.rng = rng
+    rules, moves, items = battle_data(gen, moves, items)
     battle = Battle(gen.team(team_size), gen.team(team_size), active_count=active_count,
-                    rng=random.Random(seed + 1000))
-    battle.catalog_moves = moves if moves is not None else catalog.load_moves()
+                    rng=random.Random(seed + 1000), rules=rules)
+    battle.catalog_moves = moves
     battle.catalog_items = items if items is not None else _load_items()
     battle.start()
     for turn in range(1, max_turns + 1):

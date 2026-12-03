@@ -57,18 +57,30 @@ uma por lado; a pedra não pode ser tirada; a ação `mega=True` evolui antes do
 espaço de ações têm os campos da Mega; a heurística evolui assim que pode. Testes em `tests/test_mega.py`.
 Itens: os 182 itens atuais do Champions estão cobertos (85 Mega Stones pela mecânica, mais a Leek). A cobertura de itens e o `verify.py` consideram os itens de todos os rulesets.
 
+## Times, Stat Points e PP do Champions (feito)
+- **Stat Points** (`engine/stats.py`: `compute_stats_sp`, `validate_stat_points`): 66 no total, no máximo 32 por stat, IV fixo 31, nível 50. HP = base + SP + 75; os outros =
+  base + SP + 20 e depois a natureza (+10% / -10%, truncado): é o `statModify` do mod `champions`. `BattlePokemon.stat_points` (None = EV/IV do jogo base) faz o
+  `recalc_stats` (Mega Evolution) usar a conta certa. Cada SP soma 1 ao stat; 32 SP rendem o mesmo que 252 EVs no nível 50.
+- **PP**: `Move.from_showdown` usa `maxpp` quando o catálogo o traz (Champions): Protect 8, Fake Out 12, Earthquake 12. O jogo base não muda.
+- **`ChampionsTeamGenerator`** (`engine/teams.py`): times legais de uma regulação (`catalog.load_regulation`): espécies legais com habilidade implementada, golpes do learnset do Champions,
+  itens legais da regulação (calculados pelo validador do Showdown e guardados em `legal.json` -> `items`) sem repetir (Item Clause), sem espécie repetida, Stat Points no padrão
+  32/32/2, sem Tera. Com `mega_chance` (0,85) o time tem um Pokémon com a Mega Stone da forma dele (até `max_megas`, 1 por padrão) já ligado com `attach_mega`.
+  `new_generator(rng, regulation=)` escolhe o gerador pelo ruleset ativo; `battle_data(gerador)` devolve as regras, golpes e itens para montar a `Battle`.
+- **Linha de comando**: `python main.py --ruleset champions [--regulation M-C]` e `python scripts/train_dqn.py --ruleset champions [--regulation ...]`; `VGC_RULESET=champions` vale para
+  `fuzz_battles.py` e para qualquer script. O `verify.py` roda um fuzz do Champions (item 6b).
+- Atenção: a observação tem o mesmo tamanho nos dois rulesets, então um modelo treinado em um carrega no outro **sem erro**, mas não vale (Tera x Mega). Treine um por ruleset.
+
 ## O que falta no motor para a M-D (medido em 2026-12-02 sobre o que os legais da regulação atual usam)
 - **18 habilidades**: Special Order (Mega Tatsugiri), Aura Guard (Lucario Z), Dragonize (Feraligatr), Eelevate (Eelektross), Fairy Aura (Floette), Fire Mane (Pyroar), Mega Sol (Meganium),
   Parental Bond (Kangaskhan), Piercing Drill (Excadrill), Spicy Spray (Scovillain) e, do jogo base, Battle Bond, Emergency Exit, Forecast, Mimicry,
   Screen Cleaner, Stance Change, Wandering Spirit, Zero to Hero. (Dá para portar do Showdown com fidelidade.)
 - **4 golpes**: Electrify, Light of Ruin, Octolock, Dragon Darts. Os outros 517 que os legais aprendem já estão prontos.
-- **Regras**: Stat Points (a conta de stats ainda é a do jogo base, inclusive no recálculo da Mega), PP máximo (`maxpp` já está no catálogo, o motor ainda não o usa),
-  status do Champions (paralisia 1/8, sono curto, congelamento até o 3º turno) e os ajustes de habilidades/golpes do mod.
-- **Times**: o gerador de times ainda usa o catálogo do jogo base; precisa usar `load_regulation()` (6 escolhe 4, nível 50, Mega Stone nas Megas com `attach_mega`; respeitar `banned_items` da regulação).
+- **Regras**: status do Champions (paralisia 1/8, sono curto, congelamento até o 3º turno) e os ajustes de habilidades/golpes do mod.
 - **IA**: o clone precisa ser retreinado (a observação mudou: `OBS_SIZE` 520). Os resultados de `10-ia-dqn.md` são do Gen 9 com Tera.
 - Pequenos: Truant contando a Mega como ação; os dois pedidos de Mega no mesmo turno só são evitados pelas políticas (o motor ignora o segundo em silêncio).
 
 ## Estado e pendências
 - Feito: catálogo do Champions (M-B e M-C), seletor de ruleset, script de geração reprodutível, regras por ruleset (`engine/rules.py`), Mega Evolution, Leek,
   testes (`tests/test_champions_catalog.py`, `tests/test_mega.py`) e item 3b do `verify.py`.
-- Próximo: gerador de times do Champions; depois as 17 habilidades e 4 golpes; depois Stat Points, PP e status; depois IA.
+- Feito também: Stat Points, PP do Champions, gerador de times por regulação, `--ruleset`/`--regulation` e fuzz do Champions no `verify.py`.
+- Próximo: as 18 habilidades e 4 golpes; os status do Champions; depois a IA (novo clone em duplas, com avaliação pareada).

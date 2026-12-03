@@ -19,7 +19,7 @@ from vgc_ai.engine.battle import Battle
 from vgc_ai.engine.actions import legal_actions
 from vgc_ai.engine.observe import (ACTION_SIZE, OBS_SIZE, decode_action, encode_action, legal_mask, observe,
                                    replacement_mask)
-from vgc_ai.engine.teams import TeamGenerator
+from vgc_ai.engine.teams import battle_data, new_generator
 from vgc_ai.engine.turn import run_turn
 
 FORMATS = {"singles": 1, "doubles": 2}
@@ -43,9 +43,9 @@ class BattleEnv:
         self.opponent_spec = opponent
         self.bring, self.pool_size, self.max_turns = bring, pool_size, max_turns
         self.ko_bonus, self.hp_weight = ko_bonus, hp_weight
-        self.generator = generator or TeamGenerator(random.Random(0))
-        self._moves = catalog.load_moves()
-        self._items = _load_items()
+        self.generator = generator or new_generator(random.Random(0))
+        self._rules, self._moves, items = battle_data(self.generator)
+        self._items = items if items is not None else _load_items()
         self._fallback = HeuristicPolicy()
         self.battle = None
         self.done = True
@@ -59,7 +59,7 @@ class BattleEnv:
         self.opponent = self._make_opponent(random.Random(seed + 1))
         teams = (list(pools[0][:self.bring]), self.opponent.select_team(pools[1], self.bring))
         self.battle = Battle(teams[0], teams[1], active_count=FORMATS[self.format],
-                             rng=random.Random(seed + 1000))
+                             rng=random.Random(seed + 1000), rules=self._rules)
         self.battle.catalog_moves = self._moves
         self.battle.catalog_items = self._items
         self.battle.start()

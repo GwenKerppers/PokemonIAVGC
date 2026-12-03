@@ -90,6 +90,8 @@ PokemonIAVGC/
    ```bash
    python main.py                                   # 20 partidas em duplas: heurística x aleatória
    python main.py --battles 100 --format singles --p1 heuristic --p2 heuristic
+   python main.py --ruleset champions               # Pokémon Champions: Mega Evolution, Stat Points (regulação mais recente)
+   python main.py --ruleset champions --regulation M-C
    python main.py --legacy                          # fluxo antigo (PokéAPI + Firestore + redes por Pokémon)
    ```
 

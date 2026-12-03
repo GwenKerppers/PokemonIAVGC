@@ -167,14 +167,14 @@ def collect_greedy(agent, env, episodes, *, seed=800_000, n_step=1):
     return {"win_rate": wins / max(1, episodes), "transitions": transitions}
 
 
-def evaluate(agent, opponent, n, *, format="singles", seed=EVAL_SEED):
+def evaluate(agent, opponent, n, *, format="singles", seed=EVAL_SEED, regulation=None):
     """Joga `n` partidas completas (lados alternados) do agente guloso contra `opponent`.
     Mesmo agente + mesma semente = mesmas partidas (a avaliação é determinística)."""
     from vgc_ai.bridge.dqn_policy import DQNPolicy
     from vgc_ai.bridge.policy import make_policy
     from vgc_ai.bridge.runner import run_series
     return run_series(lambda rng: DQNPolicy(agent), lambda rng: make_policy(opponent, rng), n,
-                      seed=seed, format=format)
+                      seed=seed, format=format, regulation=regulation)
 
 
 class OpponentPool:

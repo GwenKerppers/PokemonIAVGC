@@ -59,3 +59,36 @@ def compute_stats(base_stats, ivs=None, evs=None, nature="Hardy", level=50):
         tenths = 11 if s == up else 9 if s == down else 10
         out[s] = calc_stat(base_stats[s], ivs[s], evs[s], level, tenths)
     return out
+
+
+# ---------------------------------------------------------------- Pokémon Champions: Stat Points
+STAT_POINTS_TOTAL = 66       # Stat Points por Pokémon
+STAT_POINTS_MAX = 32         # máximo em um mesmo stat
+
+
+def validate_stat_points(stat_points):
+    for stat, v in stat_points.items():
+        if stat not in STAT_IDS:
+            raise ValueError(f"Stat desconhecido: {stat}")
+        if not 0 <= v <= STAT_POINTS_MAX:
+            raise ValueError(f"Stat Points fora de 0..{STAT_POINTS_MAX}: {stat}={v}")
+    if sum(stat_points.values()) > STAT_POINTS_TOTAL:
+        raise ValueError(f"Stat Points somam mais que {STAT_POINTS_TOTAL}")
+
+
+def compute_stats_sp(base_stats, stat_points=None, nature="Hardy"):
+    """Stats finais do Champions (nível 50, IV fixo): cada Stat Point soma 1 ao stat.
+
+    HP = base + SP + 75; os outros = base + SP + 20 e depois a natureza (+10% / -10%, truncado),
+    como o `statModify` do mod `champions` do Showdown.
+    """
+    if nature not in NATURES:
+        raise ValueError(f"Natureza desconhecida: {nature}")
+    sp = {s: 0 for s in STAT_IDS} | dict(stat_points or {})
+    validate_stat_points(sp)
+    up, down = NATURES[nature]
+    out = {"hp": base_stats["hp"] + sp["hp"] + 75}
+    for s in BATTLE_STATS:
+        raw = base_stats[s] + sp[s] + 20
+        out[s] = raw * 11 // 10 if s == up else raw * 9 // 10 if s == down else raw
+    return out
